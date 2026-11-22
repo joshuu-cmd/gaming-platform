@@ -815,10 +815,8 @@ export default function App() {
         setNotice(game.difficulty
           ? `Rematch started on ${game.difficulty} difficulty.`
           : 'Rematch started.');
-      } else if (action === 'request' || action === 'accept') {
-        setNotice(action === 'accept' ? 'Rematch accepted. Starting when both players agree.' : 'Waiting for the other player to accept the rematch.');
       } else {
-        setNotice('Rematch rejected.');
+        setNotice('');
       }
     } catch (reason) {
       setError((reason as Error).message);
@@ -888,7 +886,7 @@ export default function App() {
         body: JSON.stringify({ playerId }),
       });
       setGame(result.game);
-      setNotice(result.game.status === 'in_progress' ? 'Both players are ready. Match started!' : 'Waiting for the other player to press Ready.');
+      setNotice(result.game.status === 'in_progress' ? '' : 'Waiting for the other player to press Ready.');
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
@@ -1214,20 +1212,6 @@ export default function App() {
               {game.closedBy && <><span className="status-dot waiting" /> {game.closedBy.playerId === playerId ? 'You closed this room.' : `${game.closedBy.playerName} left. This match is closed.`}</>}
               {game.status === 'finished' && !game.closedBy && (game.winner ? <><span className={`status-dot ${game.winner}`} /> {game.players.find((player) => playerSide(player) === game.winner)?.name} wins!</> : game.gameType === 'chess' && game.drawReason ? `Draw · ${game.drawReason.replaceAll('_', ' ')}` : 'It’s a draw!')}
             </div>
-            {requestingRematchPlayer && (
-              <div className="rematch-request" role="alert">
-                <p>{requestingRematchPlayer.name} is requesting a rematch</p>
-                <div className="rematch-request-actions">
-                  <button onClick={() => void rematchGame('accept')} disabled={busy}>Accept</button>
-                  <button onClick={() => void rematchGame('reject')} disabled={busy}>Reject</button>
-                </div>
-              </div>
-            )}
-            {myRematchRequested && (
-              <div className="rematch-request" role="status">
-                <p>Waiting for {opponentName} to accept the rematch</p>
-              </div>
-            )}
             {game.status === 'waiting' && game.challengeStatus === 'accepted' && game.players[1] && (
               <div className="ready-room">
                 <p>{game.readyPlayerIds?.includes(playerId ?? '') ? 'You are ready. Waiting for your opponent.' : 'Both players must be ready to start.'}</p>
@@ -1241,8 +1225,8 @@ export default function App() {
                 <button className="draw-claim-button" onClick={() => void claimDraw()} disabled={busy}>Claim draw</button>
               )}
             {game.status === 'finished' && !game.closedBy && currentPlayer && (
-              requestingRematchPlayer ? (
-                <div className="rematch-request">
+              requestingRematchPlayer && !showResultPopup ? (
+                <div className="rematch-request" role="alert">
                   <p>{requestingRematchPlayer.name} is requesting a rematch</p>
                   <div className="rematch-request-actions">
                     <button onClick={() => void rematchGame('accept')} disabled={busy}>Accept</button>
@@ -1253,11 +1237,11 @@ export default function App() {
                 <button className="rematch-button" disabled>
                   Waiting for {opponentName} to accept… <span>↻</span>
                 </button>
-              ) : (
+              ) : !requestingRematchPlayer ? (
                 <button className="rematch-button" onClick={() => void rematchGame('request')} disabled={busy}>
                   Rematch{game.difficulty ? ` · ${game.difficulty.toUpperCase()}` : ''} <span>↻</span>
                 </button>
-              )
+              ) : null
             )}
           </div>
 
