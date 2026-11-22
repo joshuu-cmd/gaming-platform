@@ -49,6 +49,20 @@ export const gameRepository = {
     } : null;
   },
 
+  async listChallengesForUser(userId: string): Promise<PlatformGame[]> {
+    const result = await getPool().query(
+      `SELECT state, game_type FROM games
+       WHERE status = 'waiting'
+         AND state->'challengeTo'->>'userId' = $1
+         AND COALESCE(state->>'challengeStatus', 'pending') = 'pending'
+       ORDER BY updated_at DESC LIMIT 20`,
+      [userId],
+    );
+    return result.rows.map((row: { state: PlatformGame; game_type: 'connect4' | 'checkers' | 'chess' | 'ludo' }) =>
+      ({ ...row.state, gameType: row.state.gameType ?? row.game_type }) as PlatformGame,
+    );
+  },
+
   async update(game: PlatformGame, expectedRevision: number): Promise<void> {
     const result = await getPool().query(
       `UPDATE games

@@ -34,3 +34,8 @@ export async function logout(request: Request, response: Response): Promise<void
 export function me(request: Request, response: Response): void {
   response.json({ user: request.account ?? null });
 }
+
+export async function findUser(request: Request, response: Response): Promise<void> {
+  const username = typeof request.query.username === 'string' ? request.query.username : '';
+  response.json({ user: await auth.findUsername(username) });
+}

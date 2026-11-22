@@ -21,6 +21,9 @@ type ConnectFourGame = {
   winner: 'red' | 'yellow' | null;
   rematchRequests?: string[];
   rematchDeclinedBy?: RoomClosure;
+  challengeTo?: { userId: string; username: string };
+  challengeStatus?: 'pending' | 'accepted' | 'rejected';
+  readyPlayerIds?: string[];
 };
 type CheckersGame = {
   gameType: 'checkers';
@@ -35,6 +38,9 @@ type CheckersGame = {
   forcedFrom?: number;
   rematchRequests?: string[];
   rematchDeclinedBy?: RoomClosure;
+  challengeTo?: { userId: string; username: string };
+  challengeStatus?: 'pending' | 'accepted' | 'rejected';
+  readyPlayerIds?: string[];
 };
 type ChessPiece = { color: 'white' | 'black'; type: 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen' | 'king' };
 type ChessGame = {
@@ -69,6 +75,9 @@ type ChessGame = {
     | 'insufficient_material';
   rematchRequests?: string[];
   rematchDeclinedBy?: RoomClosure;
+  challengeTo?: { userId: string; username: string };
+  challengeStatus?: 'pending' | 'accepted' | 'rejected';
+  readyPlayerIds?: string[];
 };
 type LudoColor = 'red' | 'blue';
 type LudoGame = {
@@ -87,6 +96,9 @@ type LudoGame = {
   legalTokens: number[];
   rematchRequests?: string[];
   rematchDeclinedBy?: RoomClosure;
+  challengeTo?: { userId: string; username: string };
+  challengeStatus?: 'pending' | 'accepted' | 'rejected';
+  readyPlayerIds?: string[];
 };
 type Game = ConnectFourGame | CheckersGame | ChessGame | LudoGame;
 type GameType = Game['gameType'];
@@ -285,6 +297,8 @@ export default function App() {
   const [playerName, setPlayerName] = useState('Player');
   const [selectedGame, setSelectedGame] = useState<GameType>('connect4');
   const [roomCode, setRoomCode] = useState(() => new URLSearchParams(window.location.search).get('game') ?? '');
+  const [opponentUsername, setOpponentUsername] = useState('');
+  const [incomingChallenges, setIncomingChallenges] = useState<Game[]>([]);
   const [game, setGame] = useState<Game | null>(null);
   const [playerId, setPlayerId] = useState(() => {
     const id = new URLSearchParams(window.location.search).get('game');
@@ -380,6 +394,21 @@ export default function App() {
       .catch(() => undefined)
       .finally(() => setAuthLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!account) {
+      setIncomingChallenges([]);
+      return;
+    }
+    const refreshChallenges = () => {
+      request<{ games: Game[] }>('/api/games/challenges')
+        .then(({ games }) => setIncomingChallenges(games))
+        .catch(() => undefined);
+    };
+    refreshChallenges();
+    const timer = window.setInterval(refreshChallenges, 2000);
+    return () => window.clearInterval(timer);
+  }, [account?.id]);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('game');
@@ -530,9 +559,18 @@ export default function App() {
       setDismissedResultGameId(null);
       setRoomCode(result.game.id);
       setGameInUrl(result.game.id);
-      setNotice(opponent === 'computer'
-        ? `Started a game against the computer on ${difficulty ?? 'medium'} difficulty.`
-        : 'Room created. Share the invite code with another player.');
+      if (opponent === 'computer') {
+        setNotice(`Started a game against the computer on ${difficulty ?? 'medium'} difficulty.`);
+      } else if (opponentUsername.trim()) {
+        const challenged = await request<{ game: Game }>(`/api/games/${encodeURIComponent(result.game.id)}/challenge`, {
+          method: 'POST',
+          body: JSON.stringify({ username: opponentUsername }),
+        });
+        setGame(challenged.game);
+        setNotice(`Match request sent to ${opponentUsername.trim()}.`);
+      } else {
+        setError('Enter an opponent username.');
+      }
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
@@ -793,6 +831,58 @@ export default function App() {
       });
       setGame(result.game);
       setNotice('Draw claimed.');
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function acceptChallenge(challenge: Game) {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await request<{ game: Game; playerId: string }>(`/api/games/${challenge.id}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ playerName }),
+      });
+      window.sessionStorage.setItem(`player:${result.game.id}`, result.playerId);
+      setPlayerId(result.playerId);
+      setGame(result.game);
+      setIncomingChallenges((current) => current.filter((item) => item.id !== challenge.id));
+      setNotice('Match request accepted. Press Ready when you are ready.');
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rejectChallenge(challenge: Game) {
+    setBusy(true);
+    setError('');
+    try {
+      await request(`/api/games/${challenge.id}/challenge/reject`, { method: 'POST' });
+      setIncomingChallenges((current) => current.filter((item) => item.id !== challenge.id));
+      setNotice('Match request rejected.');
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setReady() {
+    if (!game || !playerId) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await request<{ game: Game }>(`/api/games/${game.id}/ready`, {
+        method: 'POST',
+        body: JSON.stringify({ playerId }),
+      });
+      setGame(result.game);
+      setNotice(result.game.status === 'in_progress' ? 'Both players are ready. Match started!' : 'Waiting for the other player to press Ready.');
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
@@ -1107,11 +1197,21 @@ export default function App() {
             )}
             </div>
             <div className="game-status" aria-live="polite">
-              {game.status === 'waiting' && <><span className="status-dot waiting" /> Waiting for a second player</>}
+              {game.status === 'waiting' && game.challengeStatus === 'pending' && <><span className="status-dot waiting" /> Waiting for {game.challengeTo?.username ?? 'the opponent'} to accept</>}
+              {game.status === 'waiting' && game.challengeStatus === 'rejected' && <><span className="status-dot waiting" /> {game.challengeTo?.username ?? 'The opponent'} rejected the match request</>}
+              {game.status === 'waiting' && !game.challengeStatus && <><span className="status-dot waiting" /> Waiting for a second player</>}
               {game.status === 'in_progress' && <><span className={`status-dot ${game.currentTurn}`} /> {currentPlayer && playerSide(currentPlayer) === game.currentTurn ? 'Your turn' : `${turnPlayer?.name ?? 'Player'}’s turn`}</>}
               {game.closedBy && <><span className="status-dot waiting" /> {game.closedBy.playerId === playerId ? 'You closed this room.' : `${game.closedBy.playerName} left. This match is closed.`}</>}
               {game.status === 'finished' && !game.closedBy && (game.winner ? <><span className={`status-dot ${game.winner}`} /> {game.players.find((player) => playerSide(player) === game.winner)?.name} wins!</> : game.gameType === 'chess' && game.drawReason ? `Draw · ${game.drawReason.replaceAll('_', ' ')}` : 'It’s a draw!')}
             </div>
+            {game.status === 'waiting' && game.challengeStatus === 'accepted' && game.players[1] && (
+              <div className="ready-room">
+                <p>{game.readyPlayerIds?.includes(playerId ?? '') ? 'You are ready. Waiting for your opponent.' : 'Both players must be ready to start.'}</p>
+                <button className="rematch-button" onClick={() => void setReady()} disabled={busy || game.readyPlayerIds?.includes(playerId ?? '')}>
+                  {game.readyPlayerIds?.includes(playerId ?? '') ? 'Ready ✓' : 'Ready'} <span>→</span>
+                </button>
+              </div>
+            )}
             {game.gameType === 'chess' && game.status === 'in_progress' && game.drawClaimAvailable
               && currentPlayer && playerSide(currentPlayer) === game.currentTurn && (
                 <button className="draw-claim-button" onClick={() => void claimDraw()} disabled={busy}>Claim draw</button>
@@ -1148,12 +1248,6 @@ export default function App() {
                 </div>
               ))}
             </div>
-            {!game.players[1]?.isComputer && <div className="side-card invite-card">
-              <div className="side-card-title">PLAY WITH A FRIEND</div>
-              <p>{game.gameType === 'checkers' ? 'Invite someone to capture pieces and crown a winner.' : game.gameType === 'chess' ? 'Invite someone to play a thoughtful match of chess.' : game.gameType === 'ludo' ? 'Invite someone to roll, race, and send tokens home.' : 'Send someone an invite and see who gets four in a row.'}</p>
-              <button className="invite-button" onClick={copyInvite}>Copy invite link <span>↗</span></button>
-              <small className="room-code">ROOM CODE · {game.id}</small>
-            </div>}
           </aside>
         </section>
       ) : (
@@ -1188,11 +1282,11 @@ export default function App() {
             <div className="card-topline"><div className={`card-icon sun-icon ${selectedGame}`}><LobbyGameIcon key={selectedGame} game={selectedGame} /></div><span className="card-game-tag">{selectedGameName}</span></div>
             <p className="eyebrow">{selectedGameName.toUpperCase()} · PLAY WITH SOMEONE</p>
             <h2>Choose your opponent</h2>
-            <p className="card-copy">Create a {selectedGameName} room and invite someone to play.</p>
+            <p className="card-copy">Search for a player by username and send a match request.</p>
             <form onSubmit={(event) => { event.preventDefault(); void createGame('player'); }}>
-              <label htmlFor="create-name">YOUR NAME</label>
-              <input id="create-name" value={playerName} onChange={(event) => setPlayerName(event.target.value)} maxLength={24} required />
-              <button type="submit" className="primary-button" disabled={busy}>{startingMatch === 'friend' ? 'Starting…' : 'Play a friend'} <span>→</span></button>
+              <label htmlFor="opponent-username">OPPONENT USERNAME</label>
+              <input id="opponent-username" value={opponentUsername} onChange={(event) => setOpponentUsername(event.target.value)} maxLength={24} required />
+              <button type="submit" className="primary-button" disabled={busy}>{startingMatch === 'friend' ? 'Sending…' : 'Send match request'} <span>→</span></button>
             </form>
           </div>
 
@@ -1202,16 +1296,17 @@ export default function App() {
                 <path d="M7 17 17 7M8 7h9v9" />
               </svg>
             </div>
-            <p className="eyebrow">GOT AN INVITE?</p>
-            <h2>Join a room</h2>
-            <p className="card-copy">Paste the room code your friend sent you.</p>
-            <form onSubmit={joinGame}>
-              <label htmlFor="join-name">YOUR NAME</label>
-              <input id="join-name" value={playerName} onChange={(event) => setPlayerName(event.target.value)} maxLength={24} required />
-              <label htmlFor="room-code">ROOM CODE</label>
-              <input id="room-code" className="code-input" value={roomCode} onChange={(event) => setRoomCode(event.target.value)} placeholder="Paste room code" required />
-              <button className="secondary-button" disabled={busy}>Join the game <span>→</span></button>
-            </form>
+            <p className="eyebrow">MATCH REQUESTS</p>
+            <h2>{incomingChallenges.length ? 'Opponent requests' : 'No requests yet'}</h2>
+            {incomingChallenges.length ? incomingChallenges.map((challenge) => (
+              <div className="challenge-request" key={challenge.id}>
+                <p>{challenge.players[0]?.name ?? 'A player'} wants to play {challenge.gameType === 'chess' ? 'Chess' : challenge.gameType === 'checkers' ? 'Checkers' : challenge.gameType === 'ludo' ? 'Ludo' : 'Connect Four'}.</p>
+                <div className="rematch-request-actions">
+                  <button type="button" onClick={() => void acceptChallenge(challenge)} disabled={busy}>Accept</button>
+                  <button type="button" onClick={() => void rejectChallenge(challenge)} disabled={busy}>Reject</button>
+                </div>
+              </div>
+            )) : <p className="card-copy">Requests from other players will appear here.</p>}
           </div>
         </section>
         </>

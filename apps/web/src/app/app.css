@@ -226,6 +226,10 @@ footer { border-top: 2px solid var(--ink); display: flex; justify-content: space
 .rematch-request-actions { display: flex; justify-content: center; gap: 8px; }
 .rematch-request-actions button { min-height: 36px; min-width: 90px; border: 2px solid var(--ink); border-radius: 5px; background: #e5eddb; color: var(--ink); font-size: 10px; font-weight: 800; box-shadow: 2px 2px 0 var(--ink); }
 .rematch-request-actions button:last-child { background: #ffe1d8; }
+.ready-room { margin: 8px auto 0; text-align: center; }
+.ready-room p { margin: 0 0 7px; font-size: 11px; font-weight: 800; }
+.challenge-request { margin-top: 10px; padding-top: 10px; border-top: 1px solid #d6ddd0; }
+.challenge-request p { margin: 0 0 8px; font-size: 11px; line-height: 1.45; }
 .draw-claim-button { min-height: 36px; margin: 4px auto 0; padding: 0 13px; border: 1.5px solid var(--ink); border-radius: 5px; background: #e5eddb; color: var(--ink); font-size: 11px; font-weight: 800; }
 .status-dot { width: 9px; height: 9px; border: 1px solid var(--ink); border-radius: 50%; display: inline-block; }
 .status-dot.waiting { background: #abb4a8; }

@@ -15,6 +15,29 @@ export async function getGame(request: Request, response: Response): Promise<voi
   response.json({ game: await games.getGame(routeId(request)) });
 }
 
+export async function listChallenges(request: Request, response: Response): Promise<void> {
+  if (!request.account) {
+    response.status(401).json({ error: 'Sign in to view match requests.' });
+    return;
+  }
+  response.json({ games: await games.listChallenges(request.account.id) });
+}
+
+export async function sendChallenge(request: Request, response: Response): Promise<void> {
+  const game = await games.sendChallenge(routeId(request), request.body?.username, request.account?.id);
+  response.json({ game });
+}
+
+export async function rejectChallenge(request: Request, response: Response): Promise<void> {
+  const game = await games.rejectChallenge(routeId(request), request.account?.id);
+  response.json({ game });
+}
+
+export async function setReady(request: Request, response: Response): Promise<void> {
+  const game = await games.setReady(routeId(request), request.body?.playerId, request.account?.id);
+  response.json({ game });
+}
+
 export async function getLegalMoves(request: Request, response: Response): Promise<void> {
   const playerId = request.query.playerId;
   response.json({ moves: await games.getBoardLegalMoves(routeId(request), playerId, request.account?.id) });

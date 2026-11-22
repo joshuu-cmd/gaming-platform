@@ -39,6 +39,9 @@ export interface ChessGame {
   drawReason?: 'stalemate' | 'fifty_move' | 'seventy_five_move' | 'repetition' | 'insufficient_material';
   rematchRequests?: string[];
   rematchDeclinedBy?: { playerId: string; playerName: string };
+  challengeTo?: { userId: string; username: string };
+  challengeStatus?: 'pending' | 'accepted' | 'rejected';
+  readyPlayerIds?: string[];
   createdAt: string;
   updatedAt: string;
 }

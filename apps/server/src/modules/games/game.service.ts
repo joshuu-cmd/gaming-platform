@@ -5,6 +5,7 @@ import { applyChessMove, chessEngine, chooseChessMove, claimableDrawReason, lega
 import { applyLudoAction, chooseLudoToken, ludoEngine, moveLudoToken, newLudoGameState, rollLudoDice } from './engines/ludo/ludo.engine.js';
 import { isLudoAction } from './engines/ludo/ludo.validator.js';
 import { ConcurrentGameUpdateError, gameRepository } from './game.repository.js';
+import { authRepository } from '../auth/auth.repository.js';
 import type { CheckersDifficulty, CheckersGame, CheckersMove, ChessDifficulty, ChessGame, ChessMove, ChessPlayer, ComputerDifficulty, ConnectFourGame, Disc, GamePlayer, LudoAction, LudoDifficulty, LudoGame, LudoPlayer, PlatformGame } from './game.types.js';
 
 export class GameError extends Error {
@@ -162,6 +163,55 @@ export async function getGame(id: string): Promise<PlatformGame> {
   return (await requireGame(id)).game;
 }
 
+export async function listChallenges(accountId: string): Promise<PlatformGame[]> {
+  return gameRepository.listChallengesForUser(accountId);
+}
+
+export async function sendChallenge(id: string, targetUsername: unknown, accountId?: string): Promise<PlatformGame> {
+  if (!accountId) throw new GameError('Sign in to send a match request.', 401);
+  const stored = await requireGame(id);
+  const game = stored.game;
+  const sender = game.players.find((player) => player?.userId === accountId);
+  if (!sender) throw new GameError('You are not a player in this room.', 403);
+  if (game.status !== 'waiting' || game.players[1]) throw new GameError('This room is not available for a match request.', 409);
+  const username = typeof targetUsername === 'string' ? targetUsername.trim().toLowerCase() : '';
+  const target = await authRepository.getUserByUsername(username);
+  if (!target) throw new GameError(`No player found with username "${username}".`, 404);
+  if (target.id === accountId) throw new GameError('You cannot challenge yourself.', 400);
+  const updated = { ...game, challengeTo: { userId: target.id, username: target.username }, challengeStatus: 'pending', readyPlayerIds: [], updatedAt: new Date().toISOString() } as PlatformGame;
+  await persist(updated, stored.revision);
+  return updated;
+}
+
+export async function rejectChallenge(id: string, accountId?: string): Promise<PlatformGame> {
+  if (!accountId) throw new GameError('Sign in to respond to a match request.', 401);
+  const stored = await requireGame(id);
+  const game = stored.game;
+  if (game.challengeTo?.userId !== accountId) throw new GameError('This match request belongs to another player.', 403);
+  const updated = { ...game, challengeStatus: 'rejected', readyPlayerIds: [], updatedAt: new Date().toISOString() } as PlatformGame;
+  await persist(updated, stored.revision);
+  return updated;
+}
+
+export async function setReady(id: string, suppliedPlayerId: unknown, accountId?: string): Promise<PlatformGame> {
+  const stored = await requireGame(id);
+  const game = stored.game;
+  if (game.status !== 'waiting' || !game.players[1]) throw new GameError('Both players must be in the matchroom before readying up.', 409);
+  if (game.challengeStatus !== 'accepted') throw new GameError('Accept the match request before readying up.', 409);
+  const playerId = requirePlayerId(game, accountId, suppliedPlayerId);
+  const readyPlayerIds = [...new Set([...(game.readyPlayerIds ?? []), playerId])];
+  const humanPlayers = game.players.filter((player): player is NonNullable<typeof player> => Boolean(player && !player.isComputer));
+  const allReady = humanPlayers.length === 2 && humanPlayers.every((player) => readyPlayerIds.includes(player.id));
+  const updated = {
+    ...game,
+    readyPlayerIds,
+    status: allReady ? 'in_progress' : 'waiting',
+    updatedAt: new Date().toISOString(),
+  } as PlatformGame;
+  await persist(updated, stored.revision);
+  return updated;
+}
+
 export async function getBoardLegalMoves(id: string, suppliedPlayerId: unknown, accountId?: string): Promise<(CheckersMove | ChessMove)[]> {
   const { game } = await requireGame(id);
   if (game.gameType === 'connect4' || game.gameType === 'ludo') throw new GameError('Move hints are only available for Checkers and Chess.', 400);
@@ -193,6 +243,9 @@ export async function joinGame(id: string, playerName: unknown, account?: { id: 
   const stored = await requireGame(id);
   const game = stored.game;
   if (game.status !== 'waiting' || game.players[1]) throw new GameError('This game already has two players.', 409);
+  if (game.challengeTo && account && account.id !== game.challengeTo.userId) {
+    throw new GameError('This match request belongs to another player.', 403);
+  }
   const accountGame = game.players.some((player) => Boolean(player?.userId));
   if (accountGame && !account) throw new GameError('Sign in to join this game.', 401);
   const joinedUserId = accountGame ? account?.id : undefined;
@@ -202,19 +255,19 @@ export async function joinGame(id: string, playerName: unknown, account?: { id: 
   if (game.gameType === 'connect4') {
     const second = { id: randomUUID(), ...(joinedUserId ? { userId: joinedUserId } : {}), name, disc: 'yellow' as const };
     playerId = second.id;
-    updated = { ...game, status: 'in_progress', players: [game.players[0], second], updatedAt: new Date().toISOString() };
+    updated = { ...game, status: game.challengeTo ? 'waiting' : 'in_progress', challengeStatus: game.challengeTo ? 'accepted' : undefined, readyPlayerIds: game.challengeTo ? [] : undefined, players: [game.players[0], second], updatedAt: new Date().toISOString() };
   } else if (game.gameType === 'checkers') {
     const second = { id: randomUUID(), ...(joinedUserId ? { userId: joinedUserId } : {}), name, side: 'black' as const };
     playerId = second.id;
-    updated = { ...game, status: 'in_progress', players: [game.players[0], second], updatedAt: new Date().toISOString() };
+    updated = { ...game, status: game.challengeTo ? 'waiting' : 'in_progress', challengeStatus: game.challengeTo ? 'accepted' : undefined, readyPlayerIds: game.challengeTo ? [] : undefined, players: [game.players[0], second], updatedAt: new Date().toISOString() };
   } else if (game.gameType === 'chess') {
     const second = chessPlayer(name, 'black', false, joinedUserId);
     playerId = second.id;
-    updated = { ...game, status: 'in_progress', players: [game.players[0], second], updatedAt: new Date().toISOString() };
+    updated = { ...game, status: game.challengeTo ? 'waiting' : 'in_progress', challengeStatus: game.challengeTo ? 'accepted' : undefined, readyPlayerIds: game.challengeTo ? [] : undefined, players: [game.players[0], second], updatedAt: new Date().toISOString() };
   } else {
     const second: LudoPlayer = { id: randomUUID(), ...(joinedUserId ? { userId: joinedUserId } : {}), name, side: 'blue' };
     playerId = second.id;
-    updated = { ...game, status: 'in_progress', players: [game.players[0], second], updatedAt: new Date().toISOString() };
+    updated = { ...game, status: game.challengeTo ? 'waiting' : 'in_progress', challengeStatus: game.challengeTo ? 'accepted' : undefined, readyPlayerIds: game.challengeTo ? [] : undefined, players: [game.players[0], second], updatedAt: new Date().toISOString() };
   }
   await persist(updated, stored.revision);
   return { game: updated, playerId };

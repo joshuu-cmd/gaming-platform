@@ -89,6 +89,13 @@ export async function resetPassword(_input: unknown): Promise<void> {
   throw new GameError('Password reset is not available for username accounts.', 410);
 }
 
+export async function findUsername(username: unknown) {
+  const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+  if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) return null;
+  const user = await authRepository.getUserByUsername(cleanUsername);
+  return user ? toPublicAccount(user) : null;
+}
+
 export async function login(input: { username?: unknown; identifier?: unknown; password?: unknown }) {
   const rawIdentifier = typeof input.username === 'string' ? input.username : input.identifier;
   const username = typeof rawIdentifier === 'string' ? rawIdentifier.trim().toLowerCase() : '';

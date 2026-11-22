@@ -23,6 +23,9 @@ export interface ConnectFourGame {
   winner: Disc | null;
   rematchRequests?: string[];
   rematchDeclinedBy?: { playerId: string; playerName: string };
+  challengeTo?: { userId: string; username: string };
+  challengeStatus?: 'pending' | 'accepted' | 'rejected';
+  readyPlayerIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
