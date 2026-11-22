@@ -417,6 +417,27 @@ export default function App() {
 
   async function registerAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const username = authUsername.trim();
+    if (username.length < 3) {
+      setError('Username must be at least 3 characters.');
+      return;
+    }
+    if (username.length > 24) {
+      setError('Username must be no more than 24 characters.');
+      return;
+    }
+    if (!/^[A-Za-z0-9_]+$/.test(username)) {
+      setError('Username may contain only letters, numbers, and underscores.');
+      return;
+    }
+    if (authPassword.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (authPassword.length > 128) {
+      setError('Password must be no more than 128 characters.');
+      return;
+    }
     if (authPassword !== authConfirmPassword) {
       setError('Password confirmation does not match.');
       return;
@@ -433,7 +454,6 @@ export default function App() {
       setNotice('Your account is ready. You are signed in.');
     } catch (reason) {
       const message = (reason as Error).message;
-      if (message.toLowerCase().includes('already registered')) setAuthMode('login');
       setError(message);
     } finally {
       setBusy(false);
@@ -442,6 +462,14 @@ export default function App() {
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!authUsername.trim()) {
+      setError('Enter your username.');
+      return;
+    }
+    if (!authPassword) {
+      setError('Enter your password.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -878,7 +906,7 @@ export default function App() {
           {authMode === 'register' && <>
             <h2>Create your account</h2>
             <p className="card-copy">Choose a username and password to start playing.</p>
-            <form onSubmit={(event) => void registerAccount(event)}>
+            <form noValidate onSubmit={(event) => void registerAccount(event)}>
               <label htmlFor="account-username">USERNAME</label>
               <input id="account-username" type="text" autoComplete="username" pattern="[A-Za-z0-9_]{3,24}" value={authUsername} onChange={(event) => setAuthUsername(event.target.value)} minLength={3} maxLength={24} required />
               <label htmlFor="account-password">PASSWORD · 6 CHARACTERS MINIMUM</label>
@@ -891,7 +919,7 @@ export default function App() {
           {authMode === 'login' && <>
             <h2>Sign in</h2>
             <p className="card-copy">Sign in to create a match or join an account-based room.</p>
-            <form onSubmit={(event) => void signIn(event)}>
+            <form noValidate onSubmit={(event) => void signIn(event)}>
               <label htmlFor="signin-username">USERNAME</label>
               <input id="signin-username" type="text" autoComplete="username" value={authUsername} onChange={(event) => setAuthUsername(event.target.value)} required />
               <label htmlFor="signin-password">PASSWORD</label>
