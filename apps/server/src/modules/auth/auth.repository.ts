@@ -14,24 +14,16 @@ function getPool(): Pool {
 
 type UserRow = {
   id: string;
-  email: string;
-  phone_e164: string;
-  display_name: string;
+  username: string;
   password_hash: string;
-  email_verified_at: Date | null;
-  phone_verified_at: Date | null;
   created_at: Date;
 };
 
 function mapUser(row: UserRow): AccountUser {
   return {
     id: row.id,
-    email: row.email,
-    phoneE164: row.phone_e164,
-    displayName: row.display_name,
+    username: row.username,
     passwordHash: row.password_hash,
-    emailVerifiedAt: row.email_verified_at?.toISOString() ?? null,
-    phoneVerifiedAt: row.phone_verified_at?.toISOString() ?? null,
     createdAt: row.created_at.toISOString(),
   };
 }
@@ -41,24 +33,16 @@ export const authRepository = {
     await getPool().query('SELECT 1');
   },
 
-  async createUser(user: Pick<AccountUser, 'id' | 'email' | 'phoneE164' | 'displayName' | 'passwordHash'>): Promise<void> {
+  async createUser(user: Pick<AccountUser, 'id' | 'username' | 'passwordHash'>): Promise<void> {
     await getPool().query(
-      `INSERT INTO account_users (id, email, phone_e164, display_name, password_hash)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [user.id, user.email, user.phoneE164, user.displayName, user.passwordHash],
+      `INSERT INTO account_users (id, username, password_hash)
+       VALUES ($1, $2, $3)`,
+      [user.id, user.username, user.passwordHash],
     );
   },
 
-  async getUserByEmail(email: string): Promise<AccountUser | null> {
-    const result = await getPool().query<UserRow>('SELECT * FROM account_users WHERE email = $1', [email]);
-    return result.rows[0] ? mapUser(result.rows[0]) : null;
-  },
-
-  async getUserByEmailOrPhone(email: string, phoneE164: string): Promise<AccountUser | null> {
-    const result = await getPool().query<UserRow>(
-      'SELECT * FROM account_users WHERE email = $1 OR phone_e164 = $2 LIMIT 1',
-      [email, phoneE164],
-    );
+  async getUserByUsername(username: string): Promise<AccountUser | null> {
+    const result = await getPool().query<UserRow>('SELECT * FROM account_users WHERE username = $1', [username]);
     return result.rows[0] ? mapUser(result.rows[0]) : null;
   },
 

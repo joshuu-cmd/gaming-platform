@@ -1,11 +1,7 @@
 CREATE TABLE IF NOT EXISTS account_users (
   id UUID PRIMARY KEY,
-  email TEXT NOT NULL UNIQUE,
-  phone_e164 TEXT NOT NULL UNIQUE,
-  display_name TEXT NOT NULL,
+  username TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  email_verified_at TIMESTAMPTZ,
-  phone_verified_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

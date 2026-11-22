@@ -80,14 +80,14 @@ export async function createGame(
   opponent: unknown = 'player',
   requestedDifficulty: unknown = 'medium',
   requestedGameType: unknown = 'connect4',
-  account?: { id: string; displayName: string },
+  account?: { id: string; username: string },
 ): Promise<{ game: PlatformGame; playerId: string }> {
   if (!account) throw new GameError('Sign in to start a new game.', 401);
   if (opponent !== 'player' && opponent !== 'computer') throw new GameError('Choose a player or computer opponent.');
   const gameType = cleanGameType(requestedGameType);
   const versusComputer = opponent === 'computer';
   const difficulty = versusComputer ? cleanDifficulty(requestedDifficulty) : undefined;
-  const firstName = cleanName(account.displayName || playerName);
+  const firstName = cleanName(account.username || playerName);
   const now = new Date().toISOString();
   const id = randomUUID();
 
@@ -189,14 +189,14 @@ export async function claimChessDraw(id: string, suppliedPlayerId: unknown, acco
   return updated;
 }
 
-export async function joinGame(id: string, playerName: unknown, account?: { id: string; displayName: string }): Promise<{ game: PlatformGame; playerId: string }> {
+export async function joinGame(id: string, playerName: unknown, account?: { id: string; username: string }): Promise<{ game: PlatformGame; playerId: string }> {
   const stored = await requireGame(id);
   const game = stored.game;
   if (game.status !== 'waiting' || game.players[1]) throw new GameError('This game already has two players.', 409);
   const accountGame = game.players.some((player) => Boolean(player?.userId));
   if (accountGame && !account) throw new GameError('Sign in to join this game.', 401);
   const joinedUserId = accountGame ? account?.id : undefined;
-  const name = cleanName(account?.displayName ?? playerName);
+  const name = cleanName(account?.username ?? playerName);
   let updated: PlatformGame;
   let playerId: string;
   if (game.gameType === 'connect4') {

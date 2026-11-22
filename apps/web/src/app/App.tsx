@@ -7,7 +7,7 @@ type Difficulty = 'easy' | 'medium' | 'hard';
 type Disc = 'red' | 'yellow';
 type RoomClosure = { playerId: string; playerName: string };
 type Player = { id: string; userId?: string; name: string; disc?: Disc; side?: 'red' | 'black' | 'blue'; color?: 'white' | 'black'; isComputer?: boolean };
-type AccountUser = { id: string; email: string; phoneE164: string; displayName: string; emailVerified: boolean; phoneVerified: boolean };
+type AccountUser = { id: string; username: string };
 type GameStatus = 'waiting' | 'in_progress' | 'finished';
 type ConnectFourGame = {
   gameType: 'connect4';
@@ -288,13 +288,10 @@ export default function App() {
   const [startingMatch, setStartingMatch] = useState<StartingMatch>(null);
   const [account, setAccount] = useState<AccountUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [authMode, setAuthMode] = useState<'register' | 'login' | 'forgot' | 'reset'>('register');
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPhone, setAuthPhone] = useState('');
-  const [authDisplayName, setAuthDisplayName] = useState('');
+  const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
+  const [authUsername, setAuthUsername] = useState('');
   const [authPassword, setAuthPassword] = useState('');
-  const [resetCode, setResetCode] = useState('');
-  const [newPassword, setNewPassword] = useState('');
+  const [authConfirmPassword, setAuthConfirmPassword] = useState('');
   const [selectedSquare, setSelectedSquare] = useState<number | null>(null);
   const [legalTargets, setLegalTargets] = useState<number[]>([]);
   const [availableMoves, setAvailableMoves] = useState<BoardMoveHint[]>([]);
@@ -363,22 +360,12 @@ export default function App() {
   }, [account, game]);
 
   useEffect(() => {
-    const pending = window.sessionStorage.getItem('pending-account-verification');
-    if (pending) {
-      try {
-        const details = JSON.parse(pending) as { email: string; phone: string };
-        setAuthEmail(details.email);
-        setAuthPhone(details.phone);
-      } catch {
-        window.sessionStorage.removeItem('pending-account-verification');
-      }
-    }
     request<{ user: AccountUser | null }>('/api/auth/me')
       .then(({ user }) => {
         setAccount(user);
         if (user) {
-          setPlayerName(user.displayName);
-          setAuthEmail(user.email);
+          setPlayerName(user.username);
+          setAuthUsername(user.username);
         }
       })
       .catch(() => undefined)
@@ -430,16 +417,19 @@ export default function App() {
 
   async function registerAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (authPassword !== authConfirmPassword) {
+      setError('Password confirmation does not match.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const result = await request<{ user: AccountUser }>('/api/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ email: authEmail, phone: authPhone, displayName: authDisplayName, password: authPassword }),
+        body: JSON.stringify({ username: authUsername, password: authPassword, confirmPassword: authConfirmPassword }),
       });
-      window.sessionStorage.removeItem('pending-account-verification');
       setAccount(result.user);
-      setPlayerName(result.user.displayName);
+      setPlayerName(result.user.username);
       setNotice('Your account is ready. You are signed in.');
     } catch (reason) {
       const message = (reason as Error).message;
@@ -457,48 +447,11 @@ export default function App() {
     try {
       const result = await request<{ user: AccountUser }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ identifier: authEmail, password: authPassword }),
+        body: JSON.stringify({ username: authUsername, password: authPassword }),
       });
       setAccount(result.user);
-      setPlayerName(result.user.displayName);
+      setPlayerName(result.user.username);
       setNotice('Welcome back.');
-    } catch (reason) {
-      setError((reason as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function requestPasswordReset(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await sendPasswordResetCode();
-  }
-
-  async function sendPasswordResetCode() {
-    setBusy(true);
-    setError('');
-    try {
-      await request('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email: authEmail }) });
-      setAuthMode('reset');
-      setNotice('If that account exists, a password reset code has been sent to its email.');
-    } catch (reason) {
-      setError((reason as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function resetAccountPassword(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await request('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ email: authEmail, code: resetCode, password: newPassword }) });
-      setAuthMode('login');
-      setAuthPassword('');
-      setNewPassword('');
-      setResetCode('');
-      setNotice('Password changed. Sign in with your new password.');
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
@@ -511,7 +464,6 @@ export default function App() {
     try {
       await request('/api/auth/logout', { method: 'POST' });
       setAccount(null);
-      window.sessionStorage.removeItem('pending-account-verification');
       setAuthMode('login');
       setNotice('You have signed out.');
     } catch (reason) {
@@ -901,7 +853,7 @@ export default function App() {
         </a>
         <div className="topbar-actions">
           <span className="prototype-tag"><span /> FREE PLAY · {game ? gameName : 'FOUR GAMES'}</span>
-          {account && <button className="account-button" onClick={() => void signOut()} disabled={busy}>{account.displayName} · Sign out</button>}
+          {account && <button className="account-button" onClick={() => void signOut()} disabled={busy}>{account.username} · Sign out</button>}
         </div>
       </header>
 
@@ -925,16 +877,14 @@ export default function App() {
           </div>}
           {authMode === 'register' && <>
             <h2>Create your account</h2>
-            <p className="card-copy">Create an account and start playing. Use your email and password to sign in again.</p>
+            <p className="card-copy">Choose a username and password to start playing.</p>
             <form onSubmit={(event) => void registerAccount(event)}>
-              <label htmlFor="account-name">DISPLAY NAME</label>
-              <input id="account-name" value={authDisplayName} onChange={(event) => setAuthDisplayName(event.target.value)} maxLength={24} required />
-              <label htmlFor="account-email">EMAIL</label>
-              <input id="account-email" type="email" autoComplete="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} required />
-              <label htmlFor="account-phone">PHONE NUMBER</label>
-              <input id="account-phone" type="tel" autoComplete="tel" placeholder="+2547…" value={authPhone} onChange={(event) => setAuthPhone(event.target.value)} required />
+              <label htmlFor="account-username">USERNAME</label>
+              <input id="account-username" type="text" autoComplete="username" pattern="[A-Za-z0-9_]{3,24}" value={authUsername} onChange={(event) => setAuthUsername(event.target.value)} minLength={3} maxLength={24} required />
               <label htmlFor="account-password">PASSWORD · 6 CHARACTERS MINIMUM</label>
               <input id="account-password" type="password" autoComplete="new-password" minLength={6} maxLength={128} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} required />
+              <label htmlFor="account-confirm-password">CONFIRM PASSWORD</label>
+              <input id="account-confirm-password" type="password" autoComplete="new-password" minLength={6} maxLength={128} value={authConfirmPassword} onChange={(event) => setAuthConfirmPassword(event.target.value)} required />
               <button className="primary-button" disabled={busy}>{busy ? 'Creating account…' : 'Create account'} <span>→</span></button>
             </form>
           </>}
@@ -942,35 +892,12 @@ export default function App() {
             <h2>Sign in</h2>
             <p className="card-copy">Sign in to create a match or join an account-based room.</p>
             <form onSubmit={(event) => void signIn(event)}>
-              <label htmlFor="signin-email">EMAIL OR PHONE</label>
-              <input id="signin-email" type="text" autoComplete="username" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} required />
+              <label htmlFor="signin-username">USERNAME</label>
+              <input id="signin-username" type="text" autoComplete="username" value={authUsername} onChange={(event) => setAuthUsername(event.target.value)} required />
               <label htmlFor="signin-password">PASSWORD</label>
               <input id="signin-password" type="password" autoComplete="current-password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} required />
               <button className="primary-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <span>→</span></button>
             </form>
-            <button className="auth-secondary-action" disabled={busy} onClick={() => setAuthMode('forgot')}>Forgot password?</button>
-          </>}
-          {authMode === 'forgot' && <>
-            <h2>Reset your password</h2>
-            <p className="card-copy">We’ll send a reset code to the email on your account.</p>
-            <form onSubmit={(event) => void requestPasswordReset(event)}>
-              <label htmlFor="reset-email">EMAIL</label>
-              <input id="reset-email" type="email" autoComplete="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} required />
-              <button className="primary-button" disabled={busy}>{busy ? 'Sending…' : 'Send reset code'} <span>→</span></button>
-            </form>
-            <button className="auth-secondary-action" onClick={() => setAuthMode('login')}>Back to sign in</button>
-          </>}
-          {authMode === 'reset' && <>
-            <h2>Choose a new password</h2>
-            <p className="card-copy">Enter the code sent to {authEmail} and choose a new password.</p>
-            <form onSubmit={(event) => void resetAccountPassword(event)}>
-              <label htmlFor="reset-code">RESET CODE</label>
-              <input id="reset-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={resetCode} onChange={(event) => setResetCode(event.target.value.replace(/\D/g, ''))} required />
-              <label htmlFor="new-password">NEW PASSWORD · 6 CHARACTERS MINIMUM</label>
-              <input id="new-password" type="password" autoComplete="new-password" minLength={6} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required />
-              <button className="primary-button" disabled={busy}>{busy ? 'Updating…' : 'Update password'} <span>→</span></button>
-            </form>
-            <button className="auth-secondary-action" disabled={busy} onClick={() => void sendPasswordResetCode()}>Send another code</button>
           </>}
         </section>
       ) : game ? (

@@ -18,27 +18,6 @@ export async function register(request: Request, response: Response): Promise<vo
   response.status(201).json({ user: result.user });
 }
 
-export async function verifyContact(request: Request, response: Response): Promise<void> {
-  const result = await auth.verifyContact(request.body ?? {});
-  if (result.sessionToken) setSession(response, result.sessionToken);
-  response.json({ user: result.user, verified: Boolean(result.sessionToken) });
-}
-
-export async function resendVerification(request: Request, response: Response): Promise<void> {
-  await auth.resendVerification(request.body ?? {});
-  response.json({ sent: true });
-}
-
-export async function requestPasswordReset(request: Request, response: Response): Promise<void> {
-  await auth.requestPasswordReset(request.body ?? {});
-  response.json({ sent: true });
-}
-
-export async function resetPassword(request: Request, response: Response): Promise<void> {
-  await auth.resetPassword(request.body ?? {});
-  response.json({ reset: true });
-}
-
 export async function login(request: Request, response: Response): Promise<void> {
   const result = await auth.login(request.body ?? {});
   setSession(response, result.sessionToken);

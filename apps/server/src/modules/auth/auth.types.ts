@@ -2,44 +2,27 @@ export type VerificationPurpose = 'verify_email' | 'verify_phone' | 'reset_passw
 
 export interface AccountUser {
   id: string;
-  email: string;
-  phoneE164: string;
-  displayName: string;
+  username: string;
   passwordHash: string;
-  emailVerifiedAt: string | null;
-  phoneVerifiedAt: string | null;
   createdAt: string;
 }
 
 export interface PublicAccountUser {
   id: string;
-  email: string;
-  phoneE164: string;
-  displayName: string;
-  emailVerified: boolean;
-  phoneVerified: boolean;
+  username: string;
 }
 
 export interface AuthenticatedAccount {
   id: string;
-  email: string;
-  phoneE164: string;
-  displayName: string;
+  username: string;
 }
 
 export function toPublicAccount(user: AccountUser): PublicAccountUser {
-  return {
-    id: user.id,
-    email: user.email,
-    phoneE164: user.phoneE164,
-    displayName: user.displayName,
-    emailVerified: Boolean(user.emailVerifiedAt),
-    phoneVerified: Boolean(user.phoneVerifiedAt),
-  };
+  return { id: user.id, username: user.username };
 }
 
 export function toAuthenticatedAccount(user: AccountUser): AuthenticatedAccount {
-  return { id: user.id, email: user.email, phoneE164: user.phoneE164, displayName: user.displayName };
+  return { id: user.id, username: user.username };
 }
 
 declare global {
