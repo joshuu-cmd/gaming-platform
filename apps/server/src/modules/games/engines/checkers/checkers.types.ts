@@ -33,6 +33,8 @@ export interface CheckersGame {
   currentTurn: CheckersSide;
   winner: CheckersSide | null;
   forcedFrom?: number;
+  rematchRequests?: string[];
+  rematchDeclinedBy?: { playerId: string; playerName: string };
   createdAt: string;
   updatedAt: string;
 }

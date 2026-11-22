@@ -21,6 +21,8 @@ export interface ConnectFourGame {
   players: [GamePlayer, GamePlayer | null];
   currentTurn: Disc;
   winner: Disc | null;
+  rematchRequests?: string[];
+  rematchDeclinedBy?: { playerId: string; playerName: string };
   createdAt: string;
   updatedAt: string;
 }

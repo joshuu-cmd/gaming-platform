@@ -24,6 +24,8 @@ export interface LudoGame {
   lastDice: number | null;
   lastRollNoMoves: boolean;
   legalTokens: number[];
+  rematchRequests?: string[];
+  rematchDeclinedBy?: { playerId: string; playerName: string };
   createdAt: string;
   updatedAt: string;
 }

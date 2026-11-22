@@ -37,6 +37,8 @@ export interface ChessGame {
   positionCounts: Record<string, number>;
   drawClaimAvailable: boolean;
   drawReason?: 'stalemate' | 'fifty_move' | 'seventy_five_move' | 'repetition' | 'insufficient_material';
+  rematchRequests?: string[];
+  rematchDeclinedBy?: { playerId: string; playerName: string };
   createdAt: string;
   updatedAt: string;
 }

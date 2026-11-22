@@ -19,6 +19,8 @@ type ConnectFourGame = {
   players: [Player, Player | null];
   currentTurn: 'red' | 'yellow';
   winner: 'red' | 'yellow' | null;
+  rematchRequests?: string[];
+  rematchDeclinedBy?: RoomClosure;
 };
 type CheckersGame = {
   gameType: 'checkers';
@@ -31,6 +33,8 @@ type CheckersGame = {
   currentTurn: 'red' | 'black';
   winner: 'red' | 'black' | null;
   forcedFrom?: number;
+  rematchRequests?: string[];
+  rematchDeclinedBy?: RoomClosure;
 };
 type ChessPiece = { color: 'white' | 'black'; type: 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen' | 'king' };
 type ChessGame = {
@@ -63,6 +67,8 @@ type ChessGame = {
     | 'seventy_five_move'
     | 'repetition'
     | 'insufficient_material';
+  rematchRequests?: string[];
+  rematchDeclinedBy?: RoomClosure;
 };
 type LudoColor = 'red' | 'blue';
 type LudoGame = {
@@ -79,6 +85,8 @@ type LudoGame = {
   lastDice: number | null;
   lastRollNoMoves: boolean;
   legalTokens: number[];
+  rematchRequests?: string[];
+  rematchDeclinedBy?: RoomClosure;
 };
 type Game = ConnectFourGame | CheckersGame | ChessGame | LudoGame;
 type GameType = Game['gameType'];
@@ -302,6 +310,7 @@ export default function App() {
   const [lastMove, setLastMove] = useState<LastMove | null>(null);
   const [animatingChessMove, setAnimatingChessMove] = useState<LastMove | null>(null);
   const [dismissedResultGameId, setDismissedResultGameId] = useState<string | null>(null);
+  const [dismissedRoomClosedGameId, setDismissedRoomClosedGameId] = useState<string | null>(null);
   const previousGameRef = useRef<Game | null>(null);
   const moveHintsPositionKey = game?.gameType === 'chess'
     ? `${game.board.map((piece) => piece ? `${piece.color}:${piece.type}` : '-').join('|')}:${JSON.stringify(game.castling)}:${game.enPassantTarget}`
@@ -340,7 +349,7 @@ export default function App() {
     }
     if (game.closedBy && game.closedBy.playerId !== playerId
       && (previous?.id !== game.id || previous.closedBy?.playerId !== game.closedBy.playerId)) {
-      setNotice(`${game.closedBy.playerName} left the room. The match is closed.`);
+      setNotice('');
     }
     previousGameRef.current = game;
   }, [game, playerId, soundEnabled]);
@@ -858,6 +867,7 @@ export default function App() {
       : currentPlayer ? (playerSide(currentPlayer) === game.winner ? 'win' : 'loss')
         : null;
   const showResultPopup = Boolean(game && matchResult && dismissedResultGameId !== game.id);
+  const showRoomClosedPopup = Boolean(game?.closedBy && dismissedRoomClosedGameId !== game.id);
   const opponentName = game?.players.find((player) => player && player.id !== playerId)?.name ?? 'your opponent';
   const promotionDisplayColumn = promotionSquare === null
     ? null
@@ -1035,6 +1045,24 @@ export default function App() {
               )}
               </div>
             }
+            {showRoomClosedPopup && game?.closedBy && (
+              <div className="board-result-layer">
+                <section className="result-dialog loss" role="dialog" aria-labelledby="room-closed-title" aria-describedby="room-closed-copy">
+                  <div className="result-dialog-mark" aria-hidden="true">×</div>
+                  <p className="eyebrow">{gameName} · ROOM CLOSED</p>
+                  <h2 id="room-closed-title">Room closed</h2>
+                  <p id="room-closed-copy">
+                    {game.closedBy.playerId === playerId
+                      ? 'You closed this room.'
+                      : `${game.closedBy.playerName} left the room. This match is closed.`}
+                  </p>
+                  <div className="result-actions">
+                    <button className="result-dismiss" onClick={() => setDismissedRoomClosedGameId(game.id)}>View board</button>
+                    <button className="result-leave" onClick={() => void leaveRoom()} disabled={busy}>Leave room</button>
+                  </div>
+                </section>
+              </div>
+            )}
             {showResultPopup && game && matchResult && (
               <div className="board-result-layer">
                 <section className={`result-dialog ${matchResult}`} role="dialog" aria-labelledby="result-title" aria-describedby="result-copy">
