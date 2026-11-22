@@ -37,7 +37,7 @@ export async function makeMove(request: Request, response: Response): Promise<vo
 }
 
 export async function rematch(request: Request, response: Response): Promise<void> {
-  const game = await games.rematch(routeId(request), request.body?.playerId, request.account?.id);
+  const game = await games.rematch(routeId(request), request.body?.playerId, request.account?.id, request.body?.action);
   response.json({ game });
 }
 

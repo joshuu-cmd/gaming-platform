@@ -752,14 +752,14 @@ export default function App() {
     }
   }
 
-  async function rematchGame() {
+  async function rematchGame(action: 'request' | 'accept' | 'reject' = 'request') {
     if (!game || !playerId) return;
     setBusy(true);
     setError('');
     try {
       const result = await request<{ game: Game }>(`/api/games/${game.id}/rematch`, {
         method: 'POST',
-        body: JSON.stringify({ playerId }),
+        body: JSON.stringify({ playerId, action }),
       });
       setGame(result.game);
       setSelectedSquare(null);
@@ -767,9 +767,15 @@ export default function App() {
       setLegalTargets([]);
       setPromotionSquare(null);
       setDismissedResultGameId(null);
-      setNotice(game.difficulty
-        ? `Rematch started on ${game.difficulty} difficulty.`
-        : 'Rematch started.');
+      if (result.game.status === 'in_progress') {
+        setNotice(game.difficulty
+          ? `Rematch started on ${game.difficulty} difficulty.`
+          : 'Rematch started.');
+      } else if (action === 'request' || action === 'accept') {
+        setNotice(action === 'accept' ? 'Rematch accepted. Starting when both players agree.' : 'Waiting for the other player to accept the rematch.');
+      } else {
+        setNotice('Rematch rejected.');
+      }
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
@@ -869,6 +875,10 @@ export default function App() {
   const showResultPopup = Boolean(game && matchResult && dismissedResultGameId !== game.id);
   const showRoomClosedPopup = Boolean(game?.closedBy && dismissedRoomClosedGameId !== game.id);
   const opponentName = game?.players.find((player) => player && player.id !== playerId)?.name ?? 'your opponent';
+  const rematchRequests = game?.rematchRequests ?? [];
+  const myRematchRequested = Boolean(playerId && rematchRequests.includes(playerId));
+  const requestingRematchPlayer = game?.players.find((player) => player && player.id !== playerId && rematchRequests.includes(player.id)) ?? null;
+  const rematchDeclinedBy = game?.rematchDeclinedBy ?? null;
   const promotionDisplayColumn = promotionSquare === null
     ? null
     : (currentPlayer?.color === 'black' ? 63 - promotionSquare : promotionSquare) % 8;
@@ -1069,10 +1079,27 @@ export default function App() {
                   <div className="result-dialog-mark" aria-hidden="true">{matchResult === 'win' ? <CrownIcon /> : matchResult === 'loss' ? '♟' : '＝'}</div>
                   <p className="eyebrow">{gameName} · MATCH COMPLETE</p>
                   <h2 id="result-title">{matchResult === 'win' ? 'You win!' : matchResult === 'loss' ? 'You lose' : 'It’s a draw'}</h2>
-                  <p id="result-copy">{matchResult === 'win' ? `Great game. You beat ${opponentName}.` : matchResult === 'loss' ? `${opponentName} wins this time. Ready for a rematch?` : 'A close match. You both played well.'}</p>
+                  <p id="result-copy">
+                    {rematchDeclinedBy
+                      ? `${rematchDeclinedBy.playerId === playerId ? 'You rejected' : `${rematchDeclinedBy.playerName} rejected`} the rematch request.`
+                      : requestingRematchPlayer
+                        ? `${requestingRematchPlayer.name} is requesting a rematch.`
+                        : myRematchRequested
+                          ? `Waiting for ${opponentName} to accept the rematch.`
+                          : matchResult === 'win' ? `Great game. You beat ${opponentName}.` : matchResult === 'loss' ? `${opponentName} wins this time. Ready for a rematch?` : 'A close match. You both played well.'}
+                  </p>
                   <div className="result-actions">
                     <button className="result-dismiss" onClick={() => setDismissedResultGameId(game.id)}>View board</button>
-                    <button className="result-rematch" onClick={() => void rematchGame()} disabled={busy}>{busy ? 'Starting…' : 'Rematch ↻'}</button>
+                    {myRematchRequested ? (
+                      <button className="result-rematch" disabled>Waiting for opponent…</button>
+                    ) : requestingRematchPlayer ? (
+                      <>
+                        <button className="result-rematch" onClick={() => void rematchGame('accept')} disabled={busy}>Accept ↻</button>
+                        <button className="result-leave" onClick={() => void rematchGame('reject')} disabled={busy}>Reject</button>
+                      </>
+                    ) : (
+                      <button className="result-rematch" onClick={() => void rematchGame('request')} disabled={busy}>{busy ? 'Requesting…' : 'Rematch ↻'}</button>
+                    )}
                     <button className="result-leave" onClick={() => void leaveRoom()} disabled={busy}>Leave room</button>
                   </div>
                 </section>
@@ -1090,9 +1117,23 @@ export default function App() {
                 <button className="draw-claim-button" onClick={() => void claimDraw()} disabled={busy}>Claim draw</button>
               )}
             {game.status === 'finished' && !game.closedBy && currentPlayer && (
-              <button className="rematch-button" onClick={() => void rematchGame()} disabled={busy}>
-                Rematch{game.difficulty ? ` · ${game.difficulty.toUpperCase()}` : ''} <span>↻</span>
-              </button>
+              requestingRematchPlayer ? (
+                <div className="rematch-request">
+                  <p>{requestingRematchPlayer.name} is requesting a rematch</p>
+                  <div className="rematch-request-actions">
+                    <button onClick={() => void rematchGame('accept')} disabled={busy}>Accept</button>
+                    <button onClick={() => void rematchGame('reject')} disabled={busy}>Reject</button>
+                  </div>
+                </div>
+              ) : myRematchRequested ? (
+                <button className="rematch-button" disabled>
+                  Waiting for {opponentName} to accept… <span>↻</span>
+                </button>
+              ) : (
+                <button className="rematch-button" onClick={() => void rematchGame('request')} disabled={busy}>
+                  Rematch{game.difficulty ? ` · ${game.difficulty.toUpperCase()}` : ''} <span>↻</span>
+                </button>
+              )
             )}
           </div>
 

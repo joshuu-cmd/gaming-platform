@@ -353,7 +353,7 @@ export async function makeMove(id: string, suppliedPlayerId: unknown, move: unkn
   return updated;
 }
 
-export async function rematch(id: string, suppliedPlayerId: unknown, accountId?: string): Promise<PlatformGame> {
+export async function rematch(id: string, suppliedPlayerId: unknown, accountId?: string, action?: unknown): Promise<PlatformGame> {
   const stored = await requireGame(id);
   const game = stored.game;
   const playerId = requirePlayerId(game, accountId, suppliedPlayerId);
@@ -363,15 +363,36 @@ export async function rematch(id: string, suppliedPlayerId: unknown, accountId?:
   if (game.status === 'in_progress') return game;
   if (game.status !== 'finished') throw new GameError('A rematch is available after the game ends.', 409);
 
+  const secondPlayer = game.players.find((candidate) => candidate && !candidate.isComputer && candidate.id !== playerId);
+  if (!secondPlayer) {
+    // Computer matches rematch immediately and do not require consent.
+  } else {
+    const requestedAction = action === 'accept' ? 'accept' : action === 'reject' ? 'reject' : 'request';
+    if (requestedAction === 'reject') {
+      const updated = { ...game, rematchRequests: [], rematchDeclinedBy: { playerId, playerName: participant.name }, updatedAt: new Date().toISOString() } as PlatformGame;
+      await persist(updated, stored.revision);
+      return updated;
+    }
+
+    const rematchRequests = [...new Set([...(game.rematchRequests ?? []), playerId])];
+    const humanPlayers = game.players.filter((candidate): candidate is NonNullable<typeof candidate> => Boolean(candidate && !candidate.isComputer));
+    const bothAccepted = humanPlayers.length === 2 && humanPlayers.every((candidate) => rematchRequests.includes(candidate.id));
+    if (!bothAccepted) {
+      const updated = { ...game, rematchRequests, rematchDeclinedBy: undefined, updatedAt: new Date().toISOString() } as PlatformGame;
+      await persist(updated, stored.revision);
+      return updated;
+    }
+  }
+
   let updated: PlatformGame;
   if (game.gameType === 'connect4') {
-    updated = { ...game, status: 'in_progress', board: createEmptyBoard(), currentTurn: 'red', winner: null, updatedAt: new Date().toISOString() };
+    updated = { ...game, status: 'in_progress', board: createEmptyBoard(), currentTurn: 'red', winner: null, rematchRequests: undefined, rematchDeclinedBy: undefined, updatedAt: new Date().toISOString() };
   } else if (game.gameType === 'checkers') {
-    updated = { ...game, status: 'in_progress', board: createCheckersBoard(), currentTurn: 'red', winner: null, forcedFrom: undefined, updatedAt: new Date().toISOString() };
+    updated = { ...game, status: 'in_progress', board: createCheckersBoard(), currentTurn: 'red', winner: null, forcedFrom: undefined, rematchRequests: undefined, rematchDeclinedBy: undefined, updatedAt: new Date().toISOString() };
   } else if (game.gameType === 'chess') {
-    updated = { ...game, ...newChessGameState(), gameType: 'chess', status: 'in_progress', updatedAt: new Date().toISOString() };
+    updated = { ...game, ...newChessGameState(), gameType: 'chess', status: 'in_progress', rematchRequests: undefined, rematchDeclinedBy: undefined, updatedAt: new Date().toISOString() };
   } else {
-    updated = { ...game, ...newLudoGameState(), status: 'in_progress', updatedAt: new Date().toISOString() };
+    updated = { ...game, ...newLudoGameState(), status: 'in_progress', rematchRequests: undefined, rematchDeclinedBy: undefined, updatedAt: new Date().toISOString() };
   }
   await persist(updated, stored.revision);
   return updated;

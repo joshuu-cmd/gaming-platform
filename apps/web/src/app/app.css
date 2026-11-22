@@ -221,6 +221,11 @@ footer { border-top: 2px solid var(--ink); display: flex; justify-content: space
 .game-status { min-height: 39px; margin-top: 13px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--ink); font-size: 11px; font-weight: 700; }
 .rematch-button { min-height: 39px; min-width: 170px; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 5px auto 0; padding: 0 13px; border: 2px solid var(--ink); border-radius: 5px; background: var(--green); color: var(--ink); font-size: 11px; font-weight: 800; box-shadow: 2px 2px 0 var(--ink); }
 .rematch-button:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
+.rematch-request { margin: 5px auto 0; text-align: center; }
+.rematch-request p { margin: 0 0 7px; font-size: 11px; font-weight: 800; }
+.rematch-request-actions { display: flex; justify-content: center; gap: 8px; }
+.rematch-request-actions button { min-height: 36px; min-width: 90px; border: 2px solid var(--ink); border-radius: 5px; background: #e5eddb; color: var(--ink); font-size: 10px; font-weight: 800; box-shadow: 2px 2px 0 var(--ink); }
+.rematch-request-actions button:last-child { background: #ffe1d8; }
 .draw-claim-button { min-height: 36px; margin: 4px auto 0; padding: 0 13px; border: 1.5px solid var(--ink); border-radius: 5px; background: #e5eddb; color: var(--ink); font-size: 11px; font-weight: 800; }
 .status-dot { width: 9px; height: 9px; border: 1px solid var(--ink); border-radius: 50%; display: inline-block; }
 .status-dot.waiting { background: #abb4a8; }
