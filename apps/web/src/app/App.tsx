@@ -429,6 +429,12 @@ export default function App() {
   }, [game?.id, game?.closedBy?.playerId, busy]);
 
   useEffect(() => {
+    if (!game || !playerId || game.status !== 'finished') return;
+    const requester = game.players.find((player) => player && player.id !== playerId && game.rematchRequests?.includes(player.id));
+    if (requester) setDismissedResultGameId((dismissed) => dismissed === game.id ? null : dismissed);
+  }, [game?.id, game?.status, game?.rematchRequests, playerId]);
+
+  useEffect(() => {
     if (!game || (game.gameType !== 'chess' && game.gameType !== 'checkers')
       || game.status !== 'in_progress' || !playerId) {
       setAvailableMoves([]);
@@ -962,13 +968,17 @@ export default function App() {
     : !game.winner ? 'draw'
       : currentPlayer ? (playerSide(currentPlayer) === game.winner ? 'win' : 'loss')
         : null;
-  const showResultPopup = Boolean(game && matchResult && dismissedResultGameId !== game.id);
-  const showRoomClosedPopup = Boolean(game?.closedBy && dismissedRoomClosedGameId !== game.id);
   const opponentName = game?.players.find((player) => player && player.id !== playerId)?.name ?? 'your opponent';
   const rematchRequests = game?.rematchRequests ?? [];
   const myRematchRequested = Boolean(playerId && rematchRequests.includes(playerId));
   const requestingRematchPlayer = game?.players.find((player) => player && player.id !== playerId && rematchRequests.includes(player.id)) ?? null;
   const rematchDeclinedBy = game?.rematchDeclinedBy ?? null;
+  const showResultPopup = Boolean(
+    game &&
+    matchResult &&
+    (dismissedResultGameId !== game.id || myRematchRequested || requestingRematchPlayer || rematchDeclinedBy),
+  );
+  const showRoomClosedPopup = Boolean(game?.closedBy && dismissedRoomClosedGameId !== game.id);
   const promotionDisplayColumn = promotionSquare === null
     ? null
     : (currentPlayer?.color === 'black' ? 63 - promotionSquare : promotionSquare) % 8;
@@ -1204,6 +1214,20 @@ export default function App() {
               {game.closedBy && <><span className="status-dot waiting" /> {game.closedBy.playerId === playerId ? 'You closed this room.' : `${game.closedBy.playerName} left. This match is closed.`}</>}
               {game.status === 'finished' && !game.closedBy && (game.winner ? <><span className={`status-dot ${game.winner}`} /> {game.players.find((player) => playerSide(player) === game.winner)?.name} wins!</> : game.gameType === 'chess' && game.drawReason ? `Draw · ${game.drawReason.replaceAll('_', ' ')}` : 'It’s a draw!')}
             </div>
+            {requestingRematchPlayer && (
+              <div className="rematch-request" role="alert">
+                <p>{requestingRematchPlayer.name} is requesting a rematch</p>
+                <div className="rematch-request-actions">
+                  <button onClick={() => void rematchGame('accept')} disabled={busy}>Accept</button>
+                  <button onClick={() => void rematchGame('reject')} disabled={busy}>Reject</button>
+                </div>
+              </div>
+            )}
+            {myRematchRequested && (
+              <div className="rematch-request" role="status">
+                <p>Waiting for {opponentName} to accept the rematch</p>
+              </div>
+            )}
             {game.status === 'waiting' && game.challengeStatus === 'accepted' && game.players[1] && (
               <div className="ready-room">
                 <p>{game.readyPlayerIds?.includes(playerId ?? '') ? 'You are ready. Waiting for your opponent.' : 'Both players must be ready to start.'}</p>
