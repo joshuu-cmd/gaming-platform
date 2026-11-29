@@ -6,6 +6,7 @@ export const gameRoutes = Router();
 
 gameRoutes.post('/', requireAuth, controller.createGame);
 gameRoutes.get('/challenges', requireAuth, controller.listChallenges);
+gameRoutes.get('/history', requireAuth, controller.listHistory);
 gameRoutes.post('/:id/challenge', requireAuth, controller.sendChallenge);
 gameRoutes.post('/:id/challenge/reject', requireAuth, controller.rejectChallenge);
 gameRoutes.post('/:id/ready', requireAuth, controller.setReady);

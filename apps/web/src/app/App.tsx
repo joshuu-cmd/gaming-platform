@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import ChessPieceGlyph from './ChessPieceGlyph';
 import LudoBoard from './LudoBoard';
+import GameHistory, { type GameHistoryRecord } from './GameHistory';
 import './app.css';
 
 type Difficulty = 'easy' | 'medium' | 'hard';
@@ -309,6 +310,10 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [startingMatch, setStartingMatch] = useState<StartingMatch>(null);
   const [account, setAccount] = useState<AccountUser | null>(null);
+  const [historyGames, setHistoryGames] = useState<GameHistoryRecord[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
   const [authUsername, setAuthUsername] = useState('');
@@ -536,12 +541,28 @@ export default function App() {
     try {
       await request('/api/auth/logout', { method: 'POST' });
       setAccount(null);
+      setHistoryGames([]);
+      setShowHistory(false);
       setAuthMode('login');
       setNotice('You have signed out.');
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function openGameHistory() {
+    setShowHistory(true);
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const result = await request<{ games: GameHistoryRecord[] }>('/api/games/history');
+      setHistoryGames(result.games);
+    } catch (reason) {
+      setHistoryError((reason as Error).message);
+    } finally {
+      setHistoryLoading(false);
     }
   }
 
@@ -999,7 +1020,10 @@ export default function App() {
         </a>
         <div className="topbar-actions">
           <span className="prototype-tag"><span /> FREE PLAY · {game ? gameName : 'FOUR GAMES'}</span>
-          {account && <button className="account-button" onClick={() => void signOut()} disabled={busy}>{account.username} · Sign out</button>}
+          {account && <>
+            <button className="history-toggle" onClick={() => void openGameHistory()} disabled={historyLoading}>History</button>
+            <button className="account-button" onClick={() => void signOut()} disabled={busy}>{account.username} · Sign out</button>
+          </>}
         </div>
       </header>
 
@@ -1046,6 +1070,8 @@ export default function App() {
             </form>
           </>}
         </section>
+      ) : showHistory ? (
+        <GameHistory games={historyGames} loading={historyLoading} error={historyError} onClose={() => setShowHistory(false)} />
       ) : game ? (
         <section className="game-layout">
           <div className="game-panel">

@@ -13,6 +13,9 @@ export interface LudoPlayer {
 export interface LudoGame {
   gameType: 'ludo';
   id: string;
+  roundId?: string;
+  reviewStartState?: Record<string, unknown>;
+  reviewMoves?: import('../../game.types.js').GameReviewMove[];
   status: LudoStatus;
   closedBy?: { playerId: string; playerName: string };
   difficulty?: LudoDifficulty;

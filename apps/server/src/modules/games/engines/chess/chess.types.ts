@@ -24,6 +24,9 @@ export interface ChessPlayer {
 export interface ChessGame {
   gameType: 'chess';
   id: string;
+  roundId?: string;
+  reviewStartState?: Record<string, unknown>;
+  reviewMoves?: import('../../game.types.js').GameReviewMove[];
   status: 'waiting' | 'in_progress' | 'finished';
   closedBy?: { playerId: string; playerName: string };
   difficulty?: ChessDifficulty;

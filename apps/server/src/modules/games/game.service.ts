@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { applyMove, chooseComputerMove, connectFourEngine, createEmptyBoard } from './engines/connect4/connect4.engine.js';
 import { applyCheckersMove, checkersEngine, chooseCheckersMove, createCheckersBoard, legalMoves } from './engines/checkers/checkers.engine.js';
-import { applyChessMove, chessEngine, chooseChessMove, claimableDrawReason, legalChessMoves, newChessGameState } from './engines/chess/chess.engine.js';
+import { applyChessMove, chessEngine, chooseChessMove, claimableDrawReason, legalChessMoves, newChessGameState, reviewChessMove } from './engines/chess/chess.engine.js';
 import { applyLudoAction, chooseLudoToken, ludoEngine, moveLudoToken, newLudoGameState, rollLudoDice } from './engines/ludo/ludo.engine.js';
 import { isLudoAction } from './engines/ludo/ludo.validator.js';
 import { ConcurrentGameUpdateError, gameRepository } from './game.repository.js';
 import { authRepository } from '../auth/auth.repository.js';
-import type { CheckersDifficulty, CheckersGame, CheckersMove, ChessDifficulty, ChessGame, ChessMove, ChessPlayer, ComputerDifficulty, ConnectFourGame, Disc, GamePlayer, LudoAction, LudoDifficulty, LudoGame, LudoPlayer, PlatformGame } from './game.types.js';
+import type { CheckersDifficulty, CheckersGame, CheckersMove, ChessDifficulty, ChessGame, ChessMove, ChessPlayer, ComputerDifficulty, ConnectFourGame, Disc, GamePlayer, GameReviewMove, LudoAction, LudoDifficulty, LudoGame, LudoPlayer, PlatformGame } from './game.types.js';
 
 export class GameError extends Error {
   constructor(message: string, public readonly statusCode = 400) {
@@ -76,6 +76,38 @@ function player(name: string, disc: Disc): GamePlayer {
   return { id: randomUUID(), name, disc };
 }
 
+function reviewSnapshot(game: PlatformGame): Record<string, unknown> {
+  const { reviewMoves: _moves, reviewStartState: _start, ...snapshot } = game;
+  return snapshot;
+}
+
+function startReviewRound<T extends PlatformGame>(game: T): T {
+  return {
+    ...game,
+    roundId: randomUUID(),
+    reviewStartState: reviewSnapshot(game),
+    reviewMoves: [],
+  };
+}
+
+function appendReviewMove<T extends PlatformGame>(
+  game: T,
+  playerId: string,
+  action: Record<string, string | number>,
+  quality?: GameReviewMove['quality'],
+): T {
+  const participant = game.players.find((candidate) => candidate?.id === playerId);
+  if (!participant) throw new Error('Review move actor is not in the game.');
+  const move: GameReviewMove = {
+    playerId,
+    playerName: participant.name,
+    action,
+    snapshot: reviewSnapshot(game),
+    ...(quality ? { quality } : {}),
+  };
+  return { ...game, reviewMoves: [...(game.reviewMoves ?? []), move] } as T;
+}
+
 export async function createGame(
   playerName: unknown,
   opponent: unknown = 'player',
@@ -97,7 +129,7 @@ export async function createGame(
   if (gameType === 'ludo') {
     const first: LudoPlayer = { id: randomUUID(), userId: account.id, name: firstName, side: 'red' };
     const second: LudoPlayer | null = versusComputer ? { id: randomUUID(), name: 'Computer', side: 'blue', isComputer: true } : null;
-    const game: LudoGame = {
+    const game: LudoGame = startReviewRound({
       ...newLudoGameState(),
       gameType,
       id,
@@ -106,7 +138,7 @@ export async function createGame(
       players: [first, second],
       createdAt: now,
       updatedAt: now,
-    };
+    });
     await gameRepository.create(game);
     return { game, playerId: first.id };
   }
@@ -114,24 +146,24 @@ export async function createGame(
   if (gameType === 'connect4') {
     const first = { ...player(firstName, 'red'), userId: account.id, disc: 'red' as const };
     const second = versusComputer ? { ...player('Computer', 'yellow'), disc: 'yellow' as const, isComputer: true } : null;
-    const game: ConnectFourGame = {
+    const game: ConnectFourGame = startReviewRound({
       gameType, id, status: versusComputer ? 'in_progress' : 'waiting',
       ...(difficulty ? { difficulty: difficulty as ComputerDifficulty } : {}),
       board: createEmptyBoard(), players: [first, second], currentTurn: 'red', winner: null,
       createdAt: now, updatedAt: now,
-    };
+    });
     await gameRepository.create(game);
     return { game, playerId: first.id };
   }
 
   const first = { id: randomUUID(), userId: account.id, name: firstName, side: 'red' as const };
   const second = versusComputer ? { id: randomUUID(), name: 'Computer', side: 'black' as const, isComputer: true } : null;
-  const game: CheckersGame = {
+  const game: CheckersGame = startReviewRound({
     gameType, id, status: versusComputer ? 'in_progress' : 'waiting',
     ...(difficulty ? { difficulty: difficulty as CheckersDifficulty } : {}),
     board: createCheckersBoard(), players: [first, second], currentTurn: 'red', winner: null,
     createdAt: now, updatedAt: now,
-  };
+  });
   await gameRepository.create(game);
   return { game, playerId: first.id };
 }
@@ -145,7 +177,7 @@ export async function createChessGame(playerName: unknown, opponent: 'player' | 
   const first = chessPlayer(cleanName(playerName), 'white', false, userId);
   const versusComputer = opponent === 'computer';
   const second = versusComputer ? chessPlayer('Computer', 'black', true) : null;
-  const game: ChessGame = {
+  const game: ChessGame = startReviewRound({
     ...state,
     gameType: 'chess',
     id: randomUUID(),
@@ -154,7 +186,7 @@ export async function createChessGame(playerName: unknown, opponent: 'player' | 
     players: [first, second],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-  };
+  });
   await gameRepository.create(game);
   return { game, playerId: first.id };
 }
@@ -165,6 +197,10 @@ export async function getGame(id: string): Promise<PlatformGame> {
 
 export async function listChallenges(accountId: string): Promise<PlatformGame[]> {
   return gameRepository.listChallengesForUser(accountId);
+}
+
+export async function listGameHistory(accountId: string) {
+  return gameRepository.listHistoryForUser(accountId);
 }
 
 export async function sendChallenge(id: string, targetUsername: unknown, accountId?: string): Promise<PlatformGame> {
@@ -226,7 +262,9 @@ export async function getBoardLegalMoves(id: string, suppliedPlayerId: unknown, 
 
 export async function claimChessDraw(id: string, suppliedPlayerId: unknown, accountId?: string): Promise<ChessGame> {
   const stored = await requireGame(id);
-  const game = stored.game;
+  const game = stored.game.roundId && stored.game.reviewStartState
+    ? stored.game as ChessGame
+    : startReviewRound(stored.game as ChessGame);
   if (game.gameType !== 'chess') throw new GameError('Draw claims are only available in Chess.', 400);
   const playerId = requirePlayerId(game, accountId, suppliedPlayerId);
   if (game.status !== 'in_progress' || chessEngine.getCurrentPlayerId(game) !== playerId) {
@@ -329,7 +367,9 @@ function validationError(code: string): GameError {
 
 export async function makeMove(id: string, suppliedPlayerId: unknown, move: unknown, accountId?: string): Promise<PlatformGame> {
   const stored = await requireGame(id);
-  const game = stored.game;
+  const game = stored.game.roundId && stored.game.reviewStartState
+    ? stored.game
+    : startReviewRound(stored.game);
   const playerId = requirePlayerId(game, accountId, suppliedPlayerId);
 
   let updated: PlatformGame | null;
@@ -339,24 +379,30 @@ export async function makeMove(id: string, suppliedPlayerId: unknown, move: unkn
     const validation = connectFourEngine.validateMove(game, playerId, column);
     if (!validation.valid) throw validationError(validation.code);
     updated = applyMove(game, column);
+    if (updated) updated = appendReviewMove(updated, playerId, { type: 'drop', column });
   } else if (game.gameType === 'checkers') {
     const checkersMove = move as CheckersMove | null;
     if (!checkersMove || typeof checkersMove !== 'object') throw new GameError('Choose a valid player and move.');
     const validation = checkersEngine.validateMove(game, playerId, checkersMove);
     if (!validation.valid) throw validationError(validation.code);
     updated = applyCheckersMove(game, checkersMove);
+    if (updated) updated = appendReviewMove(updated, playerId, { type: 'move', from: checkersMove.from, to: checkersMove.to });
   } else if (game.gameType === 'chess') {
     const chessMove = move as ChessMove | null;
     if (!chessMove || typeof chessMove !== 'object') throw new GameError('Choose a valid player and move.');
     const validation = chessEngine.validateMove(game, playerId, chessMove);
     if (!validation.valid) throw validationError(validation.code);
     updated = applyChessMove(game, chessMove);
+    if (updated) updated = appendReviewMove(updated, playerId, { type: 'move', from: chessMove.from, to: chessMove.to, promotion: chessMove.promotion ?? 'queen' }, reviewChessMove(game, updated, game.currentTurn));
   } else {
     if (!isLudoAction(move)) throw new GameError('Roll the dice or choose a movable token.');
     const ludoAction = move as LudoAction;
     const validation = ludoEngine.validateMove(game, playerId, ludoAction);
     if (!validation.valid) throw validationError(validation.code);
     updated = applyLudoAction(game, ludoAction);
+    if (updated) updated = appendReviewMove(updated, playerId, ludoAction.action === 'roll'
+      ? { type: 'roll' }
+      : { type: 'move-token', token: ludoAction.token });
   }
   if (!updated) throw new GameError('That move is not legal.');
 
@@ -365,7 +411,8 @@ export async function makeMove(id: string, suppliedPlayerId: unknown, move: unkn
     const computer = connectFourGame.players.find((candidate) => candidate?.isComputer && candidate.disc === connectFourGame.currentTurn);
     if (computer && connectFourGame.status === 'in_progress') {
       const column = chooseComputerMove(connectFourGame, computer.disc as Disc, connectFourGame.difficulty ?? 'medium');
-      connectFourGame = applyMove(connectFourGame, column) ?? connectFourGame;
+      const after = applyMove(connectFourGame, column);
+      if (after) connectFourGame = appendReviewMove(after, computer.id, { type: 'drop', column });
     }
     updated = connectFourGame;
   } else if (updated.gameType === 'checkers') {
@@ -375,7 +422,9 @@ export async function makeMove(id: string, suppliedPlayerId: unknown, move: unkn
       if (!computer) break;
       const computerMove = chooseCheckersMove(checkersGame, checkersGame.difficulty ?? 'medium');
       if (!computerMove) break;
-      checkersGame = applyCheckersMove(checkersGame, computerMove) ?? checkersGame;
+      const after = applyCheckersMove(checkersGame, computerMove);
+      if (!after) break;
+      checkersGame = appendReviewMove(after, computer.id, { type: 'move', from: computerMove.from, to: computerMove.to });
       if (checkersGame.currentTurn !== computer.side) break;
     }
     updated = checkersGame;
@@ -384,7 +433,10 @@ export async function makeMove(id: string, suppliedPlayerId: unknown, move: unkn
     const computer = chessGame.players.find((candidate) => candidate?.isComputer && candidate.color === chessGame.currentTurn);
     if (computer && chessGame.status === 'in_progress') {
       const chessMove = chooseChessMove(chessGame, chessGame.difficulty ?? 'medium');
-      if (chessMove) chessGame = applyChessMove(chessGame, chessMove) ?? chessGame;
+      if (chessMove) {
+        const after = applyChessMove(chessGame, chessMove);
+        if (after) chessGame = appendReviewMove(after, computer.id, { type: 'move', from: chessMove.from, to: chessMove.to, promotion: chessMove.promotion ?? 'queen' }, reviewChessMove(chessGame, after, chessGame.currentTurn));
+      }
     }
     updated = chessGame;
   } else {
@@ -392,16 +444,23 @@ export async function makeMove(id: string, suppliedPlayerId: unknown, move: unkn
     for (let turn = 0; turn < 12 && ludoGame.status === 'in_progress'; turn += 1) {
       const computer = ludoGame.players.find((candidate) => candidate?.isComputer && candidate.side === ludoGame.currentTurn);
       if (!computer) break;
-      ludoGame = rollLudoDice(ludoGame) ?? ludoGame;
+      const rolled = rollLudoDice(ludoGame);
+      if (!rolled) break;
+      ludoGame = appendReviewMove(rolled, computer.id, { type: 'roll' });
       if (ludoGame.dice === null || ludoGame.currentTurn !== computer.side) break;
       const token = chooseLudoToken(ludoGame, ludoGame.difficulty ?? 'medium');
       if (token === null) break;
-      ludoGame = moveLudoToken(ludoGame, token) ?? ludoGame;
+      const moved = moveLudoToken(ludoGame, token);
+      if (!moved) break;
+      ludoGame = appendReviewMove(moved, computer.id, { type: 'move-token', token });
       if (ludoGame.currentTurn !== computer.side) break;
     }
     updated = ludoGame;
   }
 
+  if (updated.status === 'finished') {
+    updated = { ...updated, updatedAt: new Date().toISOString() } as PlatformGame;
+  }
   await persist(updated, stored.revision);
   return updated;
 }
@@ -447,6 +506,7 @@ export async function rematch(id: string, suppliedPlayerId: unknown, accountId?:
   } else {
     updated = { ...game, ...newLudoGameState(), status: 'in_progress', rematchRequests: undefined, rematchDeclinedBy: undefined, updatedAt: new Date().toISOString() };
   }
+  updated = startReviewRound(updated);
   await persist(updated, stored.revision);
   return updated;
 }

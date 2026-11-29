@@ -25,6 +25,9 @@ export interface CheckersMove {
 export interface CheckersGame {
   gameType: 'checkers';
   id: string;
+  roundId?: string;
+  reviewStartState?: Record<string, unknown>;
+  reviewMoves?: import('../../game.types.js').GameReviewMove[];
   status: CheckersStatus;
   closedBy?: { playerId: string; playerName: string };
   difficulty?: CheckersDifficulty;

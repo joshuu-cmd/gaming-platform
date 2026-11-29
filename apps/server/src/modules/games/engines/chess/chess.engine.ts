@@ -291,6 +291,19 @@ function evaluate(game: ChessGame, perspective: ChessColor): number {
   return score;
 }
 
+export function reviewChessMove(before: ChessGame, after: ChessGame, side: ChessColor): 'brilliant' | 'great' | 'good' | 'common' | 'inaccuracy' | 'mistake' | 'blunder' {
+  if (after.status === 'finished' && after.winner === side) return 'brilliant';
+  if (after.winner && after.winner !== side) return 'blunder';
+  const swing = evaluate(after, side) - evaluate(before, side);
+  if (swing >= 300) return 'brilliant';
+  if (swing >= 120) return 'great';
+  if (swing >= 40) return 'good';
+  if (swing <= -300) return 'blunder';
+  if (swing <= -120) return 'mistake';
+  if (swing <= -40) return 'inaccuracy';
+  return 'common';
+}
+
 function search(game: ChessGame, depth: number, perspective: ChessColor, alpha: number, beta: number): number {
   const moves = legalChessMoves(game);
   if (depth === 0 || game.status === 'finished' || moves.length === 0) return evaluate(game, perspective);

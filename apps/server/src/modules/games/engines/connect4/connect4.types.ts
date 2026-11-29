@@ -14,6 +14,9 @@ export interface GamePlayer {
 export interface ConnectFourGame {
   gameType: 'connect4';
   id: string;
+  roundId?: string;
+  reviewStartState?: Record<string, unknown>;
+  reviewMoves?: import('../../game.types.js').GameReviewMove[];
   status: GameStatus;
   closedBy?: { playerId: string; playerName: string };
   difficulty?: ComputerDifficulty;

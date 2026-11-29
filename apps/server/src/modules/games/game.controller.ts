@@ -23,6 +23,14 @@ export async function listChallenges(request: Request, response: Response): Prom
   response.json({ games: await games.listChallenges(request.account.id) });
 }
 
+export async function listHistory(request: Request, response: Response): Promise<void> {
+  if (!request.account) {
+    response.status(401).json({ error: 'Sign in to view game history.' });
+    return;
+  }
+  response.json({ games: await games.listGameHistory(request.account.id) });
+}
+
 export async function sendChallenge(request: Request, response: Response): Promise<void> {
   const game = await games.sendChallenge(routeId(request), request.body?.username, request.account?.id);
   response.json({ game });

@@ -6,6 +6,7 @@ import {
   legalChessMoves,
   newChessGameState,
   isSquareAttacked,
+  reviewChessMove,
 } from '../../apps/server/src/modules/games/engines/chess/chess.engine.js';
 import type { ChessColor, ChessGame, ChessPiece, ChessPieceType } from '../../apps/server/src/modules/games/engines/chess/chess.types.js';
 
@@ -217,6 +218,18 @@ test('checkmate ends the game for the attacking side', () => {
   const result = applyChessMove(game, { from: 46, to: 54 });
   assert.equal(result?.status, 'finished');
   assert.equal(result?.winner, 'black');
+});
+
+test('chess review labels a material-winning move brilliant and a quiet opening move common', () => {
+  const capture = position([[60, 'white', 'king'], [4, 'black', 'king'], [56, 'white', 'rook'], [0, 'black', 'rook']]);
+  const winningMove = applyChessMove(capture, { from: 56, to: 0 });
+  assert.ok(winningMove);
+  assert.equal(reviewChessMove(capture, winningMove, 'white'), 'brilliant');
+
+  const opening = newChessGameState();
+  const quietMove = applyChessMove(opening as ChessGame, { from: 52, to: 36 });
+  assert.ok(quietMove);
+  assert.equal(reviewChessMove(opening as ChessGame, quietMove, 'white'), 'common');
 });
 
 test('stalemate ends the game as a draw', () => {
