@@ -40,6 +40,10 @@ type ReviewMove = {
   action: Record<string, string | number>;
   snapshot: ReviewState;
   quality?: 'brilliant' | 'great' | 'good' | 'common' | 'inaccuracy' | 'mistake' | 'blunder';
+  chessAnalysis?: {
+    bestAlternative?: { from: number; to: number };
+    forkedTargets: number[];
+  };
 };
 
 export type GameHistoryRecord = {
@@ -86,6 +90,10 @@ function qualityMark(quality: NonNullable<ReviewMove['quality']>): string | null
   }
 }
 
+function chessSquare(index: number): string {
+  return `${String.fromCharCode(97 + index % 8)}${8 - Math.floor(index / 8)}`;
+}
+
 function ReviewBoard({ state, activeMove }: { state: ReviewState; activeMove?: ReviewMove }) {
   if (state.gameType === 'connect4') {
     return <div className="board review-connect4" role="grid" aria-label="Connect Four position">
@@ -103,6 +111,12 @@ function ReviewBoard({ state, activeMove }: { state: ReviewState; activeMove?: R
     </div>;
   }
   if (state.gameType === 'chess') {
+    const arrowLine = (from: number, to: number) => ({
+      x1: (from % 8 + 0.5) * 100,
+      y1: (Math.floor(from / 8) + 0.5) * 100,
+      x2: (to % 8 + 0.5) * 100,
+      y2: (Math.floor(to / 8) + 0.5) * 100,
+    });
     return <div className="chess-board-wrap review-chess">
       <div className="chess-board" role="grid" aria-label="Chess position">
         {state.board.map((piece, index) => <div className={`chess-square ${(Math.floor(index / 8) + index % 8) % 2 === 0 ? 'light' : 'dark'}`} role="gridcell" key={index}>
@@ -115,6 +129,20 @@ function ReviewBoard({ state, activeMove }: { state: ReviewState; activeMove?: R
             </span>
           )}
         </div>)}
+        <svg className="review-arrows" viewBox="0 0 800 800" aria-label="Move analysis arrows">
+          <defs>
+            <marker id="review-arrow-suggestion" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+            <marker id="review-arrow-fork" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+          </defs>
+          {activeMove?.chessAnalysis?.bestAlternative && (() => {
+            const line = arrowLine(activeMove.chessAnalysis.bestAlternative.from, activeMove.chessAnalysis.bestAlternative.to);
+            return <line className="review-arrow suggestion" {...line} markerEnd="url(#review-arrow-suggestion)" />;
+          })()}
+          {(activeMove?.chessAnalysis?.forkedTargets.length ?? 0) >= 2 && activeMove?.chessAnalysis?.forkedTargets.map((target) => {
+            const line = arrowLine(Number(activeMove.action.to), target);
+            return <line className="review-arrow fork" key={target} {...line} markerEnd="url(#review-arrow-fork)" />;
+          })}
+        </svg>
       </div>
     </div>;
   }
@@ -136,6 +164,13 @@ export default function GameHistory({ games, loading, error, onClose }: {
         : selected.moves[step - 1]?.snapshot ?? selected.startState
     : null;
   const activeMove = selected && step > 0 ? selected.moves[step - 1] : undefined;
+  const forkedPieces = position?.gameType === 'chess'
+    ? activeMove?.chessAnalysis?.forkedTargets.map((square) => {
+      const piece = position.board[square];
+      return piece ? `${piece.color} ${piece.type} on ${chessSquare(square)}` : null;
+    }).filter((piece): piece is string => piece !== null) ?? []
+    : [];
+  const alternative = activeMove?.chessAnalysis?.bestAlternative;
 
   function selectGame(game: GameHistoryRecord) {
     setSelectedId(game.id);
@@ -168,7 +203,9 @@ export default function GameHistory({ games, loading, error, onClose }: {
           <button className="secondary-button" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0}>← Previous</button>
           <button className="secondary-button" onClick={() => setStep((current) => Math.min(selected.moves.length, current + 1))} disabled={step >= selected.moves.length}>Next →</button>
         </div>
-        {selected.gameType === 'chess' && <p className="review-disclaimer">Chess move labels are estimates based on the position and material change.</p>}
+        {selected.gameType === 'chess' && <p className="review-disclaimer">Chess labels and suggestions are estimates from a short engine search.</p>}
+        {alternative && <p className="review-insight">Suggested alternative: {chessSquare(alternative.from)} → {chessSquare(alternative.to)}</p>}
+        {forkedPieces.length >= 2 && <p className="review-insight">Fork: this move attacks {forkedPieces.join(' and ')}.</p>}
         <ol className="review-moves">
           {selected.moves.map((move, index) => <li key={`${move.playerId}-${index}`}>
             <button className={step === index + 1 ? 'active' : ''} onClick={() => setStep(index + 1)}>

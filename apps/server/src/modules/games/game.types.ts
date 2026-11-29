@@ -10,6 +10,10 @@ export interface GameReviewMove {
   action: Record<string, string | number>;
   snapshot: Record<string, unknown>;
   quality?: GameMoveQuality;
+  chessAnalysis?: {
+    bestAlternative?: { from: number; to: number };
+    forkedTargets: number[];
+  };
 }
 
 import type { ConnectFourGame } from './engines/connect4/connect4.types.js';

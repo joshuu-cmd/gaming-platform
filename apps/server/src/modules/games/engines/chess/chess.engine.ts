@@ -291,25 +291,44 @@ function evaluate(game: ChessGame, perspective: ChessColor): number {
   return score;
 }
 
-export function reviewChessMove(before: ChessGame, after: ChessGame, side: ChessColor): 'brilliant' | 'great' | 'good' | 'common' | 'inaccuracy' | 'mistake' | 'blunder' {
-  if (after.status === 'finished' && after.winner === side) return 'brilliant';
-  if (after.winner && after.winner !== side) return 'blunder';
+export interface ChessMoveReview {
+  quality: 'brilliant' | 'great' | 'good' | 'common' | 'inaccuracy' | 'mistake' | 'blunder';
+  bestAlternative?: ChessMove;
+  forkedTargets: number[];
+}
+
+export function analyzeChessMove(before: ChessGame, move: ChessMove, after: ChessGame, side: ChessColor): ChessMoveReview {
+  const forkedTargets = legalChessMoves({ ...after, status: 'in_progress', currentTurn: side })
+    .filter((candidate) => candidate.from === move.to && after.board[candidate.to]?.color === opposite(side))
+    .map((candidate) => candidate.to);
+  if (after.status === 'finished' && after.winner === side) return { quality: 'brilliant', forkedTargets };
+  if (after.winner && after.winner !== side) return { quality: 'blunder', forkedTargets };
+
   const candidateScores = legalChessMoves(before)
-    .map((move) => applyChessMove(before, move))
-    .filter((candidate): candidate is ChessGame => candidate !== null)
-    .map((candidate) => search(candidate, 1, side, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY));
-  const bestScore = Math.max(...candidateScores);
+    .map((candidate) => ({ move: candidate, game: applyChessMove(before, candidate) }))
+    .filter((candidate): candidate is { move: ChessMove; game: ChessGame } => candidate.game !== null)
+    .map((candidate) => ({
+      ...candidate,
+      score: search(candidate.game, 1, side, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY),
+    }));
+  const bestCandidate = candidateScores.reduce((best, candidate) => candidate.score > best.score ? candidate : best);
+  const bestScore = bestCandidate.score;
   const playedScore = search(after, 1, side, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY);
   const evaluationLoss = bestScore - playedScore;
   const materialBefore = before.board.reduce((total, piece) => total + (piece ? (piece.color === side ? 1 : -1) * (piece.type === 'king' ? 0 : VALUES[piece.type]) : 0), 0);
   const materialAfter = after.board.reduce((total, piece) => total + (piece ? (piece.color === side ? 1 : -1) * (piece.type === 'king' ? 0 : VALUES[piece.type]) : 0), 0);
-  if (evaluationLoss >= 300) return 'blunder';
-  if (evaluationLoss >= 150) return 'mistake';
-  if (evaluationLoss >= 60) return 'inaccuracy';
-  if (materialAfter - materialBefore <= -100 && evaluationLoss <= 25 && playedScore > -500) return 'brilliant';
-  if (evaluationLoss <= 20 && playedScore - evaluate(before, side) >= 200) return 'great';
-  if (evaluationLoss <= 35) return 'good';
-  return 'common';
+  const quality = evaluationLoss >= 300 ? 'blunder'
+    : evaluationLoss >= 150 ? 'mistake'
+      : evaluationLoss >= 60 ? 'inaccuracy'
+        : materialAfter - materialBefore <= -100 && evaluationLoss <= 25 && playedScore > -500 ? 'brilliant'
+          : evaluationLoss <= 20 && playedScore - evaluate(before, side) >= 200 ? 'great'
+            : evaluationLoss <= 35 ? 'good' : 'common';
+  const playedMoveIsBest = bestCandidate.move.from === move.from && bestCandidate.move.to === move.to
+    && bestCandidate.move.promotion === move.promotion;
+  const bestAlternative = evaluationLoss >= 60 && !playedMoveIsBest
+    ? { from: bestCandidate.move.from, to: bestCandidate.move.to }
+    : undefined;
+  return { quality, ...(bestAlternative ? { bestAlternative } : {}), forkedTargets };
 }
 
 function search(game: ChessGame, depth: number, perspective: ChessColor, alpha: number, beta: number): number {

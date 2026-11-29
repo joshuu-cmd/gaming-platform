@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   applyChessMove,
+  analyzeChessMove,
   claimableDrawReason,
   legalChessMoves,
   newChessGameState,
   isSquareAttacked,
-  reviewChessMove,
 } from '../../apps/server/src/modules/games/engines/chess/chess.engine.js';
 import type { ChessColor, ChessGame, ChessPiece, ChessPieceType } from '../../apps/server/src/modules/games/engines/chess/chess.types.js';
 
@@ -224,12 +224,23 @@ test('chess review identifies winning moves and tactical blunders', () => {
   const capture = position([[60, 'white', 'king'], [4, 'black', 'king'], [56, 'white', 'rook'], [0, 'black', 'rook']]);
   const winningMove = applyChessMove(capture, { from: 56, to: 0 });
   assert.ok(winningMove);
-  assert.ok(['great', 'good'].includes(reviewChessMove(capture, winningMove, 'white')));
+  assert.ok(['great', 'good'].includes(analyzeChessMove(capture, { from: 56, to: 0 }, winningMove, 'white').quality));
 
   const hangingQueen = position([[60, 'white', 'king'], [0, 'black', 'king'], [35, 'white', 'queen'], [4, 'black', 'rook']]);
   const blunder = applyChessMove(hangingQueen, { from: 35, to: 36 });
   assert.ok(blunder);
-  assert.equal(reviewChessMove(hangingQueen, blunder, 'white'), 'blunder');
+  const analysis = analyzeChessMove(hangingQueen, { from: 35, to: 36 }, blunder, 'white');
+  assert.equal(analysis.quality, 'blunder');
+  assert.ok(analysis.bestAlternative);
+});
+
+test('chess review marks the pieces attacked by a fork', () => {
+  const game = position([[63, 'white', 'king'], [27, 'white', 'knight'], [4, 'black', 'king'], [0, 'black', 'rook'], [20, 'black', 'queen']]);
+  const move = { from: 27, to: 10 };
+  const after = applyChessMove(game, move);
+  assert.ok(after);
+  const analysis = analyzeChessMove(game, move, after, 'white');
+  assert.deepEqual(analysis.forkedTargets.sort((a, b) => a - b), [0, 20]);
 });
 
 test('stalemate ends the game as a draw', () => {

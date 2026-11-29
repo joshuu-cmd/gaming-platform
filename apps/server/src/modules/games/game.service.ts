@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { applyMove, chooseComputerMove, connectFourEngine, createEmptyBoard } from './engines/connect4/connect4.engine.js';
 import { applyCheckersMove, checkersEngine, chooseCheckersMove, createCheckersBoard, legalMoves } from './engines/checkers/checkers.engine.js';
-import { applyChessMove, chessEngine, chooseChessMove, claimableDrawReason, legalChessMoves, newChessGameState, reviewChessMove } from './engines/chess/chess.engine.js';
+import { analyzeChessMove, applyChessMove, chessEngine, chooseChessMove, claimableDrawReason, legalChessMoves, newChessGameState } from './engines/chess/chess.engine.js';
 import { applyLudoAction, chooseLudoToken, ludoEngine, moveLudoToken, newLudoGameState, rollLudoDice } from './engines/ludo/ludo.engine.js';
 import { isLudoAction } from './engines/ludo/ludo.validator.js';
 import { ConcurrentGameUpdateError, gameRepository } from './game.repository.js';
@@ -95,6 +95,7 @@ function appendReviewMove<T extends PlatformGame>(
   playerId: string,
   action: Record<string, string | number>,
   quality?: GameReviewMove['quality'],
+  chessAnalysis?: GameReviewMove['chessAnalysis'],
 ): T {
   const participant = game.players.find((candidate) => candidate?.id === playerId);
   if (!participant) throw new Error('Review move actor is not in the game.');
@@ -104,8 +105,22 @@ function appendReviewMove<T extends PlatformGame>(
     action,
     snapshot: reviewSnapshot(game),
     ...(quality ? { quality } : {}),
+    ...(chessAnalysis ? { chessAnalysis } : {}),
   };
   return { ...game, reviewMoves: [...(game.reviewMoves ?? []), move] } as T;
+}
+
+function appendChessReviewMove(game: ChessGame, playerId: string, move: ChessMove, after: ChessGame): ChessGame {
+  const analysis = analyzeChessMove(game, move, after, game.currentTurn);
+  return appendReviewMove(after, playerId, {
+    type: 'move',
+    from: move.from,
+    to: move.to,
+    promotion: move.promotion ?? 'queen',
+  }, analysis.quality, {
+    ...(analysis.bestAlternative ? { bestAlternative: analysis.bestAlternative } : {}),
+    forkedTargets: analysis.forkedTargets,
+  });
 }
 
 export async function createGame(
@@ -393,7 +408,7 @@ export async function makeMove(id: string, suppliedPlayerId: unknown, move: unkn
     const validation = chessEngine.validateMove(game, playerId, chessMove);
     if (!validation.valid) throw validationError(validation.code);
     updated = applyChessMove(game, chessMove);
-    if (updated) updated = appendReviewMove(updated, playerId, { type: 'move', from: chessMove.from, to: chessMove.to, promotion: chessMove.promotion ?? 'queen' }, reviewChessMove(game, updated, game.currentTurn));
+    if (updated) updated = appendChessReviewMove(game, playerId, chessMove, updated);
   } else {
     if (!isLudoAction(move)) throw new GameError('Roll the dice or choose a movable token.');
     const ludoAction = move as LudoAction;
@@ -435,7 +450,7 @@ export async function makeMove(id: string, suppliedPlayerId: unknown, move: unkn
       const chessMove = chooseChessMove(chessGame, chessGame.difficulty ?? 'medium');
       if (chessMove) {
         const after = applyChessMove(chessGame, chessMove);
-        if (after) chessGame = appendReviewMove(after, computer.id, { type: 'move', from: chessMove.from, to: chessMove.to, promotion: chessMove.promotion ?? 'queen' }, reviewChessMove(chessGame, after, chessGame.currentTurn));
+        if (after) chessGame = appendChessReviewMove(chessGame, computer.id, chessMove, after);
       }
     }
     updated = chessGame;
