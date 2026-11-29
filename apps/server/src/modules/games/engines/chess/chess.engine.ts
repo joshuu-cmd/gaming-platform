@@ -295,14 +295,19 @@ export interface ChessMoveReview {
   quality: 'brilliant' | 'great' | 'good' | 'common' | 'inaccuracy' | 'mistake' | 'blunder';
   bestAlternative?: ChessMove;
   forkedTargets: number[];
+  evaluation: number;
 }
 
 export function analyzeChessMove(before: ChessGame, move: ChessMove, after: ChessGame, side: ChessColor): ChessMoveReview {
   const forkedTargets = legalChessMoves({ ...after, status: 'in_progress', currentTurn: side })
     .filter((candidate) => candidate.from === move.to && after.board[candidate.to]?.color === opposite(side))
     .map((candidate) => candidate.to);
-  if (after.status === 'finished' && after.winner === side) return { quality: 'brilliant', forkedTargets };
-  if (after.winner && after.winner !== side) return { quality: 'blunder', forkedTargets };
+  if (after.status === 'finished' && after.winner === side) {
+    return { quality: 'brilliant', forkedTargets, evaluation: side === 'white' ? 100_000 : -100_000 };
+  }
+  if (after.winner && after.winner !== side) {
+    return { quality: 'blunder', forkedTargets, evaluation: side === 'white' ? -100_000 : 100_000 };
+  }
 
   const candidateScores = legalChessMoves(before)
     .map((candidate) => ({ move: candidate, game: applyChessMove(before, candidate) }))
@@ -328,7 +333,12 @@ export function analyzeChessMove(before: ChessGame, move: ChessMove, after: Ches
   const bestAlternative = evaluationLoss >= 60 && !playedMoveIsBest
     ? { from: bestCandidate.move.from, to: bestCandidate.move.to }
     : undefined;
-  return { quality, ...(bestAlternative ? { bestAlternative } : {}), forkedTargets };
+  return {
+    quality,
+    ...(bestAlternative ? { bestAlternative } : {}),
+    forkedTargets,
+    evaluation: side === 'white' ? playedScore : -playedScore,
+  };
 }
 
 function search(game: ChessGame, depth: number, perspective: ChessColor, alpha: number, beta: number): number {

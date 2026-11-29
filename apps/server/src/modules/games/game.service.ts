@@ -120,6 +120,7 @@ function appendChessReviewMove(game: ChessGame, playerId: string, move: ChessMov
   }, analysis.quality, {
     ...(analysis.bestAlternative ? { bestAlternative: analysis.bestAlternative } : {}),
     forkedTargets: analysis.forkedTargets,
+    evaluation: analysis.evaluation,
   });
 }
 

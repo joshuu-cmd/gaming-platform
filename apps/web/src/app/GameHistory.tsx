@@ -43,6 +43,7 @@ type ReviewMove = {
   chessAnalysis?: {
     bestAlternative?: { from: number; to: number };
     forkedTargets: number[];
+    evaluation: number;
   };
 };
 
@@ -94,6 +95,11 @@ function chessSquare(index: number): string {
   return `${String.fromCharCode(97 + index % 8)}${8 - Math.floor(index / 8)}`;
 }
 
+function evaluationLabel(value: number): string {
+  if (Math.abs(value) >= 10_000) return value > 0 ? '+M' : '−M';
+  return `${value > 0 ? '+' : ''}${(value / 100).toFixed(2)}`;
+}
+
 function ReviewBoard({ state, activeMove }: { state: ReviewState; activeMove?: ReviewMove }) {
   if (state.gameType === 'connect4') {
     return <div className="board review-connect4" role="grid" aria-label="Connect Four position">
@@ -111,38 +117,60 @@ function ReviewBoard({ state, activeMove }: { state: ReviewState; activeMove?: R
     </div>;
   }
   if (state.gameType === 'chess') {
+    const evaluation = activeMove?.chessAnalysis?.evaluation ?? 0;
+    const whiteShare = Math.min(95, Math.max(5, 50 + evaluation / 30));
     const arrowLine = (from: number, to: number) => ({
       x1: (from % 8 + 0.5) * 100,
       y1: (Math.floor(from / 8) + 0.5) * 100,
       x2: (to % 8 + 0.5) * 100,
       y2: (Math.floor(to / 8) + 0.5) * 100,
     });
-    return <div className="chess-board-wrap review-chess">
-      <div className="chess-board" role="grid" aria-label="Chess position">
-        {state.board.map((piece, index) => <div className={`chess-square ${(Math.floor(index / 8) + index % 8) % 2 === 0 ? 'light' : 'dark'}`} role="gridcell" key={index}>
-          {piece && <ChessPieceGlyph type={piece.type} color={piece.color} />}
-          {index % 8 === 0 && <span className="chess-coordinate rank-coordinate">{8 - Math.floor(index / 8)}</span>}
-          {Math.floor(index / 8) === 7 && <span className="chess-coordinate file-coordinate">{String.fromCharCode(97 + index % 8)}</span>}
-          {activeMove?.quality && Number(activeMove.action.to) === index && qualityMark(activeMove.quality) && (
-            <span className={`review-quality-marker ${activeMove.quality}`} title={`Move quality: ${activeMove.quality}`} aria-label={`Move quality: ${activeMove.quality}`}>
-              {qualityMark(activeMove.quality)}
-            </span>
-          )}
-        </div>)}
-        <svg className="review-arrows" viewBox="0 0 800 800" aria-label="Move analysis arrows">
-          <defs>
-            <marker id="review-arrow-suggestion" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
-            <marker id="review-arrow-fork" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
-          </defs>
-          {activeMove?.chessAnalysis?.bestAlternative && (() => {
-            const line = arrowLine(activeMove.chessAnalysis.bestAlternative.from, activeMove.chessAnalysis.bestAlternative.to);
-            return <line className="review-arrow suggestion" {...line} markerEnd="url(#review-arrow-suggestion)" />;
-          })()}
-          {(activeMove?.chessAnalysis?.forkedTargets.length ?? 0) >= 2 && activeMove?.chessAnalysis?.forkedTargets.map((target) => {
-            const line = arrowLine(Number(activeMove.action.to), target);
-            return <line className="review-arrow fork" key={target} {...line} markerEnd="url(#review-arrow-fork)" />;
+    const showPlayedArrow = Boolean(activeMove && ['inaccuracy', 'mistake', 'blunder'].includes(activeMove.quality ?? ''));
+    return <div className="review-board-stage">
+      <div className="review-evaluation" aria-label={`Estimated position evaluation ${evaluationLabel(evaluation)}`}>
+        <span>{evaluationLabel(evaluation)}</span>
+        <div className="review-evaluation-track"><div className="review-evaluation-white" style={{ height: `${whiteShare}%` }} /></div>
+      </div>
+      <div className="chess-board-wrap review-chess">
+        <div className="chess-board" role="grid" aria-label="Chess position">
+          {state.board.map((piece, index) => {
+            const squareClasses = ['chess-square', (Math.floor(index / 8) + index % 8) % 2 === 0 ? 'light' : 'dark'];
+            if (activeMove && Number(activeMove.action.from) === index) squareClasses.push('review-move-from');
+            if (activeMove && Number(activeMove.action.to) === index) squareClasses.push('review-move-to', activeMove.quality ?? '');
+            if (activeMove?.chessAnalysis?.forkedTargets.includes(index)) squareClasses.push('review-fork-target');
+            return <div className={squareClasses.join(' ')} role="gridcell" key={index}>
+              {piece && <ChessPieceGlyph type={piece.type} color={piece.color} />}
+              {index % 8 === 0 && <span className="chess-coordinate rank-coordinate">{8 - Math.floor(index / 8)}</span>}
+              {Math.floor(index / 8) === 7 && <span className="chess-coordinate file-coordinate">{String.fromCharCode(97 + index % 8)}</span>}
+              {activeMove?.quality && Number(activeMove.action.to) === index && qualityMark(activeMove.quality) && (
+                <span className={`review-quality-marker ${activeMove.quality}`} title={`Move quality: ${activeMove.quality}`} aria-label={`Move quality: ${activeMove.quality}`}>
+                  {qualityMark(activeMove.quality)}
+                </span>
+              )}
+            </div>;
           })}
-        </svg>
+          <svg className="review-arrows" viewBox="0 0 800 800" aria-hidden="true">
+            <defs>
+              <marker id="review-arrow-suggestion" className="review-arrow-marker suggestion" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+              <marker id="review-arrow-fork" className="review-arrow-marker fork" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+              <marker id="review-arrow-error" className="review-arrow-marker error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+              <marker id="review-arrow-inaccuracy" className="review-arrow-marker inaccuracy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+            </defs>
+            {showPlayedArrow && activeMove && (() => {
+              const line = arrowLine(Number(activeMove.action.from), Number(activeMove.action.to));
+              const marker = activeMove.quality === 'inaccuracy' ? 'review-arrow-inaccuracy' : 'review-arrow-error';
+              return <line className={`review-arrow played ${activeMove.quality}`} {...line} markerEnd={`url(#${marker})`} />;
+            })()}
+            {activeMove?.chessAnalysis?.bestAlternative && (() => {
+              const line = arrowLine(activeMove.chessAnalysis.bestAlternative.from, activeMove.chessAnalysis.bestAlternative.to);
+              return <line className="review-arrow suggestion" {...line} markerEnd="url(#review-arrow-suggestion)" />;
+            })()}
+            {(activeMove?.chessAnalysis?.forkedTargets.length ?? 0) >= 2 && activeMove?.chessAnalysis?.forkedTargets.map((target) => {
+              const line = arrowLine(Number(activeMove.action.to), target);
+              return <line className="review-arrow fork" key={target} {...line} markerEnd="url(#review-arrow-fork)" />;
+            })}
+          </svg>
+        </div>
       </div>
     </div>;
   }

@@ -13,6 +13,7 @@ export interface GameReviewMove {
   chessAnalysis?: {
     bestAlternative?: { from: number; to: number };
     forkedTargets: number[];
+    evaluation: number;
   };
 }
 
