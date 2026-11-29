@@ -65,7 +65,7 @@ function gameName(type: GameHistoryRecord['gameType']): string {
   return type === 'connect4' ? 'Connect Four' : type === 'checkers' ? 'Checkers' : type === 'chess' ? 'Chess' : 'Ludo';
 }
 
-function moveText(move: ReviewMove, gameType: GameHistoryRecord['gameType']): string {
+function moveText(move: ReviewMove, gameType: GameHistoryRecord['gameType'], previousState?: ReviewState): string {
   const { action } = move;
   if (gameType === 'connect4') return `Column ${Number(action.column) + 1}`;
   if (gameType === 'ludo') return action.type === 'roll' ? 'Roll the dice' : `Move token ${Number(action.token) + 1}`;
@@ -73,8 +73,14 @@ function moveText(move: ReviewMove, gameType: GameHistoryRecord['gameType']): st
     const square = (index: number) => `${String.fromCharCode(97 + index % 8)}${8 - Math.floor(index / 8)}`;
     const from = Number(action.from);
     const to = Number(action.to);
-    const promotion = action.promotion === 'queen' ? '' : `=${String(action.promotion).slice(0, 1).toUpperCase()}`;
-    return `${square(from)}–${square(to)}${promotion}`;
+    const piece = previousState?.gameType === 'chess' ? previousState.board[from] : null;
+    if (piece?.type === 'king' && Math.abs(from % 8 - to % 8) === 2) return to % 8 > from % 8 ? 'O-O' : 'O-O-O';
+    const symbol = piece?.type === 'knight' ? 'N' : piece?.type === 'king' ? 'K' : piece?.type === 'queen' ? 'Q' : piece?.type === 'rook' ? 'R' : piece?.type === 'bishop' ? 'B' : '';
+    const capture = previousState?.gameType === 'chess' && Boolean(previousState.board[to]);
+    const pawnCapture = piece?.type === 'pawn' && capture ? String.fromCharCode(97 + from % 8) : '';
+    const promotion = action.promotion ? `=${String(action.promotion).slice(0, 1).toUpperCase()}` : '';
+    const checkmate = move.snapshot.status === 'finished' && move.snapshot.winner ? '#' : '';
+    return `${symbol}${pawnCapture}${capture ? 'x' : ''}${square(to)}${promotion}${checkmate}`;
   }
   const square = (index: number) => `${String.fromCharCode(65 + index % 8)}${Math.floor(index / 8) + 1}`;
   return `${square(Number(action.from))}–${square(Number(action.to))}`;
@@ -202,6 +208,8 @@ export default function GameHistory({ games, loading, error, accountId, onClose 
     : [];
   const alternative = activeMove?.chessAnalysis?.bestAlternative;
   const ownPlayerId = selected?.finalState.players.find((player) => player?.userId === accountId)?.id;
+  const whitePlayer = selected?.finalState.players.find((player) => player?.color === 'white');
+  const blackPlayer = selected?.finalState.players.find((player) => player?.color === 'black');
 
   function selectGame(game: GameHistoryRecord) {
     setSelectedId(game.id);
@@ -226,15 +234,25 @@ export default function GameHistory({ games, loading, error, accountId, onClose 
       </div>
       {selected && position && <section className="history-review" aria-label="Game review">
         <div className="review-title">
-          <div><p className="eyebrow">{gameName(selected.gameType).toUpperCase()} · {selected.result.toUpperCase()}</p><h3>vs {selected.opponent}</h3></div>
+          <div><p className="eyebrow">GAME REVIEW · {gameName(selected.gameType).toUpperCase()}</p><h3>{selected.result === 'draw' ? 'Draw' : `${selected.result === 'win' ? 'Victory' : 'Defeat'} vs ${selected.opponent}`}</h3></div>
           <span>{step === 0 ? 'Starting position' : step === selected.moves.length ? 'Final position' : `Move ${step} of ${selected.moves.length}`}</span>
         </div>
         <div className="review-board-column">
+          {selected.gameType === 'chess' && <div className="review-player black">
+            <span className="review-player-piece">♚</span>
+            <span className="review-player-name">{blackPlayer?.name ?? 'Black'}</span>
+            <span className="review-player-role">{blackPlayer?.isComputer ? 'COMPUTER' : blackPlayer?.id === ownPlayerId ? 'YOU' : 'OPPONENT'}</span>
+          </div>}
           <ReviewBoard state={position} activeMove={activeMove} />
-          <div className="review-controls">
+          {selected.gameType === 'chess' && <div className="review-player white">
+            <span className="review-player-piece">♔</span>
+            <span className="review-player-name">{whitePlayer?.name ?? 'White'}</span>
+            <span className="review-player-role">{whitePlayer?.isComputer ? 'COMPUTER' : whitePlayer?.id === ownPlayerId ? 'YOU' : 'OPPONENT'}</span>
+          </div>}
+          {selected.gameType !== 'chess' && <div className="review-controls">
             <button className="secondary-button" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0}>← Previous</button>
             <button className="secondary-button" onClick={() => setStep((current) => Math.min(selected.moves.length, current + 1))} disabled={step >= selected.moves.length}>Next →</button>
-          </div>
+          </div>}
           {selected.gameType === 'chess' && <>
             <p className="review-disclaimer">Move labels and suggestions are estimates from a short engine search.</p>
             <div className="review-legend"><span><i className="suggestion" /> Better move</span><span><i className="fork" /> Fork threat</span><span><i className="mistake" /> Played mistake</span></div>
@@ -242,23 +260,42 @@ export default function GameHistory({ games, loading, error, accountId, onClose 
             {forkedPieces.length >= 2 && <p className="review-insight">Fork: this move attacks {forkedPieces.join(' and ')}.</p>}
           </>}
         </div>
-        <ol className="review-moves">
-          {selected.moves.map((move, index) => {
-            const player = selected.finalState.players.find((candidate) => candidate?.id === move.playerId);
-            const sideLabel = player?.isComputer ? 'COMPUTER' : move.playerId === ownPlayerId ? 'YOU' : 'OPPONENT';
-            return <li key={`${move.playerId}-${index}`}>
-              <button className={step === index + 1 ? 'active' : ''} onClick={() => setStep(index + 1)}>
-                <span className="review-move-copy">
-                  <span className="review-move-actor">{sideLabel} · {move.playerName}</span>
-                  <span>{index + 1}. {moveText(move, selected.gameType)}</span>
-                </span>
-                {move.quality && <span className={`review-move-quality ${move.quality}`}>
-                  <span className="review-move-mark">{qualityMark(move.quality) ?? '·'}</span>{move.quality}
-                </span>}
-              </button>
-            </li>;
-          })}
-        </ol>
+        {selected.gameType === 'chess' ? <div className="review-move-panel">
+          <div className="review-move-heading">
+            <strong>Moves</strong>
+            <span>{selected.moves.length} plies</span>
+          </div>
+          <div className="review-move-columns"><span>WHITE · {whitePlayer?.name ?? 'White'}</span><span>BLACK · {blackPlayer?.name ?? 'Black'}</span></div>
+          <ol className="review-moves chess-review-moves">
+            {Array.from({ length: Math.ceil(selected.moves.length / 2) }, (_, row) => {
+              const firstIndex = row * 2;
+              return <li className="review-move-row" key={row}>
+                <span className="review-move-number">{row + 1}.</span>
+                {selected.moves.slice(firstIndex, firstIndex + 2).map((move, offset) => {
+                  const index = firstIndex + offset;
+                  const previousState = index === 0 ? selected.startState : selected.moves[index - 1].snapshot;
+                  const notation = moveText(move, selected.gameType, previousState);
+                  return <button key={`${move.playerId}-${index}`} className={`review-chess-move ${step === index + 1 ? 'active' : ''}`} onClick={() => setStep(index + 1)} aria-label={`${move.playerName}, move ${row + 1}: ${notation}${move.quality ? `, ${move.quality}` : ''}`}>
+                    <span>{notation}</span>
+                    {move.quality && qualityMark(move.quality) && <span className={`review-move-mark ${move.quality}`} title={move.quality}>{qualityMark(move.quality)}</span>}
+                  </button>;
+                })}
+              </li>;
+            })}
+          </ol>
+          <div className="review-move-navigation">
+            <button className="secondary-button" onClick={() => setStep(0)} disabled={step === 0} aria-label="Go to start">⏮</button>
+            <button className="secondary-button" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0} aria-label="Previous move">◀</button>
+            <button className="secondary-button" onClick={() => setStep((current) => Math.min(selected.moves.length, current + 1))} disabled={step >= selected.moves.length} aria-label="Next move">▶</button>
+            <button className="secondary-button" onClick={() => setStep(selected.moves.length)} disabled={step >= selected.moves.length} aria-label="Go to end">⏭</button>
+          </div>
+        </div> : <ol className="review-moves">
+          {selected.moves.map((move, index) => <li key={`${move.playerId}-${index}`}>
+            <button className={step === index + 1 ? 'active' : ''} onClick={() => setStep(index + 1)}>
+              <span>{index + 1}. {moveText(move, selected.gameType, index === 0 ? selected.startState : selected.moves[index - 1].snapshot)}</span>
+            </button>
+          </li>)}
+        </ol>}
       </section>}
     </div>}
   </section>;

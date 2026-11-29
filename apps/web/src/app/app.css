@@ -266,9 +266,9 @@ footer { border-top: 2px solid var(--ink); display: flex; justify-content: space
 .history-heading h2, .review-title h3 { margin: 0; font-size: 24px; letter-spacing: -.7px; }
 .history-heading .card-copy { margin-bottom: 0; }
 .history-heading .quiet-button { flex: none; }
-.history-content { display: grid; grid-template-columns: minmax(170px, .3fr) minmax(0, 1.7fr); gap: 18px; margin-top: 20px; align-items: start; }
-.history-list { display: grid; gap: 8px; }
-.history-item { width: 100%; padding: 11px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 9px; border: 1.5px solid #aab4a6; border-radius: 5px; background: #fff; color: var(--ink); text-align: left; }
+.history-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 20px; align-items: start; }
+.history-list { min-width: 0; display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; }
+.history-item { flex: 0 0 205px; padding: 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 9px; border: 1.5px solid #aab4a6; border-radius: 5px; background: #fff; color: var(--ink); text-align: left; }
 .history-item.active { border: 2px solid var(--ink); background: #e5eddb; box-shadow: 2px 2px 0 var(--ink); }
 .history-item > span:first-child { display: grid; gap: 3px; }
 .history-item strong { font-size: 11px; }
@@ -278,19 +278,26 @@ footer { border-top: 2px solid var(--ink); display: flex; justify-content: space
 .history-result.win { color: #4c7a32; }
 .history-result.loss { color: #b94d37; }
 .history-result.draw { color: #64716a; }
-.history-review { min-width: 0; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(165px, .42fr); gap: 10px 14px; border: 1.5px solid #aab4a6; border-radius: 6px; background: #faf9ef; }
+.history-review { min-width: 0; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, .62fr); gap: 14px 22px; border: 1.5px solid #aab4a6; border-radius: 6px; background: #faf9ef; }
 .review-title { align-items: center; margin-bottom: 13px; }
 .review-title { grid-column: 1 / -1; }
 .review-title h3 { font-size: 17px; }
 .review-title .eyebrow { margin-bottom: 4px; }
 .review-title > span { color: var(--muted); font-size: 9px; font-weight: 700; text-align: right; }
-.review-board-column { min-width: 0; }
+.review-board-column { grid-column: 1; grid-row: 2; min-width: 0; }
+.review-player { min-height: 38px; display: flex; align-items: center; gap: 9px; padding: 5px 9px; color: var(--ink); }
+.review-player.black { margin: 0 auto 7px; }
+.review-player.white { margin: 7px auto 0; }
+.review-player-piece { width: 25px; color: #23332c; font-size: 21px; line-height: 1; text-align: center; }
+.review-player.white .review-player-piece { color: #fff; -webkit-text-stroke: 1px #39463d; text-shadow: 0 1px 1px #39463d; }
+.review-player-name { font-size: 12px; font-weight: 800; }
+.review-player-role { margin-left: auto; padding: 4px 7px; border-radius: 3px; color: #536258; background: #e7e9df; font-size: 8px; font-weight: 850; letter-spacing: .45px; }
 .review-connect4 { width: 100%; }
 .review-checkers { width: min(100%, 430px); }
-.review-board-stage { width: 100%; margin: 0 auto; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+.review-board-stage { width: min(100%, 590px); margin: 0 auto; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: stretch; }
 .review-chess { width: 100%; min-width: 0; }
 .review-chess .chess-board { position: relative; }
-.review-evaluation { display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--ink); font-family: 'SFMono-Regular', Consolas, monospace; font-size: 8px; font-weight: 850; }
+.review-evaluation { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--ink); font-family: 'SFMono-Regular', Consolas, monospace; font-size: 9px; font-weight: 850; }
 .review-evaluation-track { position: relative; flex: 1; width: 100%; min-height: 100px; overflow: hidden; border: 1px solid #263c32; border-radius: 3px; background: #23332c; }
 .review-evaluation-white { position: absolute; right: 0; bottom: 0; left: 0; background: #fffdf6; transition: height .2s ease; }
 .review-arrows { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -315,18 +322,29 @@ footer { border-top: 2px solid var(--ink); display: flex; justify-content: space
 .review-disclaimer { margin: 10px 0 4px; color: var(--muted); font-size: 9px; line-height: 1.4; }
 .review-insight { margin: 7px 0; padding: 8px 9px; border-left: 3px solid #2b9b50; color: var(--ink); background: #e3efcf; font-size: 10px; font-weight: 700; line-height: 1.4; }
 .review-insight + .review-insight { border-left-color: #ed8a24; background: #fff0d6; }
-.review-moves { grid-column: 2; grid-row: 2; max-height: min(66vh, 560px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.review-move-panel { grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; border: 1px solid #d6ddd0; border-radius: 5px; background: #fff; }
+.review-move-heading { min-height: 42px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #d6ddd0; color: var(--ink); }
+.review-move-heading strong { font-size: 12px; }
+.review-move-heading span { color: var(--muted); font-size: 9px; font-weight: 700; }
+.review-move-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 8px 8px 6px 35px; color: #758075; font-size: 7px; font-weight: 850; letter-spacing: .35px; }
+.review-moves { max-height: min(63vh, 540px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.review-move-row { min-height: 38px; display: grid; grid-template-columns: 29px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 2px; padding: 2px 5px; }
+.review-move-row:nth-child(even) { background: #f5f6ef; }
+.review-move-number { color: #7a857a; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 9px; text-align: right; }
+.review-chess-move { min-width: 0; min-height: 32px; padding: 3px 5px; display: flex; align-items: center; justify-content: space-between; gap: 4px; border: 0; border-radius: 3px; color: #28372f; background: transparent; text-align: left; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 11px; font-weight: 700; }
+.review-chess-move:hover { background: #eef0e7; }
+.review-chess-move.active { background: #f5df79; box-shadow: inset 0 -2px #c59e30; }
+.review-move-navigation { display: flex; justify-content: center; gap: 7px; padding: 10px 8px; border-top: 1px solid #d6ddd0; background: #fafaf6; }
+.review-move-navigation .secondary-button { width: 36px; min-height: 32px; justify-content: center; padding: 0; font-size: 11px; }
+.history-review > .review-moves { grid-column: 2; grid-row: 2; }
 .review-moves li + li { border-top: 1px solid #e0e1d4; }
-.review-moves button { width: 100%; min-height: 44px; padding: 5px 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 0; color: var(--ink); background: transparent; text-align: left; font-size: 10px; }
-.review-moves button.active { background: #e5eddb; font-weight: 750; }
-.review-move-copy { min-width: 0; display: grid; gap: 2px; }
-.review-move-actor { color: #64716a; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 7px; font-weight: 800; letter-spacing: .5px; }
-.review-move-quality { flex: none; display: flex; align-items: center; gap: 5px; color: #64716a; font-size: 8px; font-weight: 850; text-transform: uppercase; }
-.review-move-mark { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 50%; color: #fffdf6; background: #58675e; font-size: 10px; font-weight: 900; }
-.review-move-quality.brilliant .review-move-mark { background: #258f9d; }
-.review-move-quality.great .review-move-mark, .review-move-quality.good .review-move-mark { background: #68a841; }
-.review-move-quality.inaccuracy .review-move-mark, .review-move-quality.mistake .review-move-mark { background: #cf9631; }
-.review-move-quality.blunder .review-move-mark { background: #d14c45; }
+.review-moves:not(.chess-review-moves) button { width: 100%; min-height: 44px; padding: 5px 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 0; color: var(--ink); background: transparent; text-align: left; font-size: 10px; }
+.review-moves:not(.chess-review-moves) button.active { background: #e5eddb; font-weight: 750; }
+.review-move-mark { width: 19px; height: 19px; flex: none; display: grid; place-items: center; border-radius: 50%; color: #fffdf6; background: #58675e; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 9px; font-weight: 900; }
+.review-move-mark.brilliant { background: #258f9d; }
+.review-move-mark.great, .review-move-mark.good { background: #68a841; }
+.review-move-mark.inaccuracy, .review-move-mark.mistake { background: #cf9631; }
+.review-move-mark.blunder { background: #d14c45; }
 .review-quality-marker { position: absolute; z-index: 4; top: 3px; right: 3px; min-width: 22px; height: 22px; padding: 0 3px; display: grid; place-items: center; border: 2px solid #fffdf6; border-radius: 999px; background: #58675e; color: #fffdf6; font-family: ui-sans-serif, system-ui, sans-serif; font-size: clamp(9px, 1.8vw, 12px); font-weight: 950; line-height: 1; text-shadow: 0 1px 1px #192e2c70; box-shadow: 0 1px 3px #192e2c80; }
 .review-quality-marker.brilliant { background: #258f9d; }
 .review-quality-marker.great, .review-quality-marker.good { background: #68a841; }
@@ -348,9 +366,14 @@ footer { border-top: 2px solid var(--ink); display: flex; justify-content: space
   .lobby-card { padding: 21px; }
   .game-layout { grid-template-columns: 1fr; }
   .history-content { grid-template-columns: 1fr; }
-  .history-review { grid-template-columns: 1fr; }
-  .review-title, .review-moves { grid-column: 1; }
-  .review-moves { grid-row: auto; max-height: 260px; }
+  .history-review { grid-template-columns: 1fr; padding: 12px; gap: 10px; }
+  .review-title, .review-board-column, .review-move-panel, .history-review > .review-moves { grid-column: 1; }
+  .review-title { grid-row: 1; }
+  .review-board-column { grid-row: 2; }
+  .review-move-panel { grid-row: 3; }
+  .review-moves { max-height: 260px; }
+  .review-board-stage { width: 100%; grid-template-columns: 24px minmax(0, 1fr); gap: 7px; }
+  .review-move-columns { padding-left: 32px; }
   .match-sidebar { display: grid; grid-template-columns: 1fr 1fr; }
   .game-panel { padding: 15px; }
   .board-toolbar, .board { gap: 4px; }
