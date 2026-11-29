@@ -220,16 +220,16 @@ test('checkmate ends the game for the attacking side', () => {
   assert.equal(result?.winner, 'black');
 });
 
-test('chess review labels a material-winning move brilliant and a quiet opening move common', () => {
+test('chess review identifies winning moves and tactical blunders', () => {
   const capture = position([[60, 'white', 'king'], [4, 'black', 'king'], [56, 'white', 'rook'], [0, 'black', 'rook']]);
   const winningMove = applyChessMove(capture, { from: 56, to: 0 });
   assert.ok(winningMove);
-  assert.equal(reviewChessMove(capture, winningMove, 'white'), 'brilliant');
+  assert.ok(['great', 'good'].includes(reviewChessMove(capture, winningMove, 'white')));
 
-  const opening = newChessGameState();
-  const quietMove = applyChessMove(opening as ChessGame, { from: 52, to: 36 });
-  assert.ok(quietMove);
-  assert.equal(reviewChessMove(opening as ChessGame, quietMove, 'white'), 'common');
+  const hangingQueen = position([[60, 'white', 'king'], [0, 'black', 'king'], [35, 'white', 'queen'], [4, 'black', 'rook']]);
+  const blunder = applyChessMove(hangingQueen, { from: 35, to: 36 });
+  assert.ok(blunder);
+  assert.equal(reviewChessMove(hangingQueen, blunder, 'white'), 'blunder');
 });
 
 test('stalemate ends the game as a draw', () => {

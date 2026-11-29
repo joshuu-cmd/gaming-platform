@@ -74,7 +74,19 @@ function moveText(move: ReviewMove, gameType: GameHistoryRecord['gameType']): st
   return `${square(Number(action.from))}–${square(Number(action.to))}`;
 }
 
-function ReviewBoard({ state }: { state: ReviewState }) {
+function qualityMark(quality: NonNullable<ReviewMove['quality']>): string | null {
+  switch (quality) {
+    case 'brilliant': return '★';
+    case 'great': return '!!';
+    case 'good': return '!';
+    case 'inaccuracy': return '?!';
+    case 'mistake': return '?';
+    case 'blunder': return '??';
+    case 'common': return null;
+  }
+}
+
+function ReviewBoard({ state, activeMove }: { state: ReviewState; activeMove?: ReviewMove }) {
   if (state.gameType === 'connect4') {
     return <div className="board review-connect4" role="grid" aria-label="Connect Four position">
       {state.board.map((cell, index) => <div className="board-slot" role="gridcell" key={index}><span className={`disc ${cell ?? 'empty'}`} /></div>)}
@@ -97,6 +109,11 @@ function ReviewBoard({ state }: { state: ReviewState }) {
           {piece && <ChessPieceGlyph type={piece.type} color={piece.color} />}
           {index % 8 === 0 && <span className="chess-coordinate rank-coordinate">{8 - Math.floor(index / 8)}</span>}
           {Math.floor(index / 8) === 7 && <span className="chess-coordinate file-coordinate">{String.fromCharCode(97 + index % 8)}</span>}
+          {activeMove?.quality && Number(activeMove.action.to) === index && qualityMark(activeMove.quality) && (
+            <span className={`review-quality-marker ${activeMove.quality}`} title={`Move quality: ${activeMove.quality}`} aria-label={`Move quality: ${activeMove.quality}`}>
+              {qualityMark(activeMove.quality)}
+            </span>
+          )}
         </div>)}
       </div>
     </div>;
@@ -118,6 +135,7 @@ export default function GameHistory({ games, loading, error, onClose }: {
       : step === selected.moves.length ? selected.finalState
         : selected.moves[step - 1]?.snapshot ?? selected.startState
     : null;
+  const activeMove = selected && step > 0 ? selected.moves[step - 1] : undefined;
 
   function selectGame(game: GameHistoryRecord) {
     setSelectedId(game.id);
@@ -145,7 +163,7 @@ export default function GameHistory({ games, loading, error, onClose }: {
           <div><p className="eyebrow">{gameName(selected.gameType).toUpperCase()} · {selected.result.toUpperCase()}</p><h3>vs {selected.opponent}</h3></div>
           <span>{step === 0 ? 'Starting position' : step === selected.moves.length ? 'Final position' : `Move ${step} of ${selected.moves.length}`}</span>
         </div>
-        <ReviewBoard state={position} />
+        <ReviewBoard state={position} activeMove={activeMove} />
         <div className="review-controls">
           <button className="secondary-button" onClick={() => setStep((current) => Math.max(0, current - 1))} disabled={step === 0}>← Previous</button>
           <button className="secondary-button" onClick={() => setStep((current) => Math.min(selected.moves.length, current + 1))} disabled={step >= selected.moves.length}>Next →</button>

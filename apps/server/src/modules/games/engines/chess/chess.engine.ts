@@ -294,13 +294,21 @@ function evaluate(game: ChessGame, perspective: ChessColor): number {
 export function reviewChessMove(before: ChessGame, after: ChessGame, side: ChessColor): 'brilliant' | 'great' | 'good' | 'common' | 'inaccuracy' | 'mistake' | 'blunder' {
   if (after.status === 'finished' && after.winner === side) return 'brilliant';
   if (after.winner && after.winner !== side) return 'blunder';
-  const swing = evaluate(after, side) - evaluate(before, side);
-  if (swing >= 300) return 'brilliant';
-  if (swing >= 120) return 'great';
-  if (swing >= 40) return 'good';
-  if (swing <= -300) return 'blunder';
-  if (swing <= -120) return 'mistake';
-  if (swing <= -40) return 'inaccuracy';
+  const candidateScores = legalChessMoves(before)
+    .map((move) => applyChessMove(before, move))
+    .filter((candidate): candidate is ChessGame => candidate !== null)
+    .map((candidate) => search(candidate, 1, side, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY));
+  const bestScore = Math.max(...candidateScores);
+  const playedScore = search(after, 1, side, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY);
+  const evaluationLoss = bestScore - playedScore;
+  const materialBefore = before.board.reduce((total, piece) => total + (piece ? (piece.color === side ? 1 : -1) * (piece.type === 'king' ? 0 : VALUES[piece.type]) : 0), 0);
+  const materialAfter = after.board.reduce((total, piece) => total + (piece ? (piece.color === side ? 1 : -1) * (piece.type === 'king' ? 0 : VALUES[piece.type]) : 0), 0);
+  if (evaluationLoss >= 300) return 'blunder';
+  if (evaluationLoss >= 150) return 'mistake';
+  if (evaluationLoss >= 60) return 'inaccuracy';
+  if (materialAfter - materialBefore <= -100 && evaluationLoss <= 25 && playedScore > -500) return 'brilliant';
+  if (evaluationLoss <= 20 && playedScore - evaluate(before, side) >= 200) return 'great';
+  if (evaluationLoss <= 35) return 'good';
   return 'common';
 }
 

@@ -26,7 +26,26 @@ FROM duplicates
 WHERE u.id = duplicates.id AND duplicates.duplicate_number > 1;
 
 ALTER TABLE account_users ALTER COLUMN username SET NOT NULL;
-ALTER TABLE account_users ADD CONSTRAINT account_users_username_unique UNIQUE (username);
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_index i
+    JOIN pg_class index_relation ON index_relation.oid = i.indexrelid
+    JOIN pg_attribute username_column
+      ON username_column.attrelid = i.indrelid
+     AND username_column.attnum = i.indkey[0]
+    WHERE i.indrelid = 'account_users'::regclass
+      AND index_relation.relname = 'account_users_username_unique'
+      AND i.indisunique
+      AND i.indpred IS NULL
+      AND i.indexprs IS NULL
+      AND i.indnatts = 1
+      AND username_column.attname = 'username'
+  ) THEN
+    ALTER TABLE account_users ADD CONSTRAINT account_users_username_unique UNIQUE (username);
+  END IF;
+END $$;
 ALTER TABLE account_users DROP COLUMN IF EXISTS email;
 ALTER TABLE account_users DROP COLUMN IF EXISTS phone_e164;
 ALTER TABLE account_users DROP COLUMN IF EXISTS display_name;

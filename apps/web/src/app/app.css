@@ -298,6 +298,11 @@ footer { border-top: 2px solid var(--ink); display: flex; justify-content: space
 .move-quality.great, .move-quality.good { color: #4c7a32; background: #e3efcf; }
 .move-quality.inaccuracy, .move-quality.mistake { color: #896b10; background: #fff1bd; }
 .move-quality.blunder { color: #a13727; background: #ffe1d8; }
+.review-quality-marker { position: absolute; z-index: 4; top: 3px; right: 3px; min-width: 16px; height: 16px; padding: 0 2px; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 999px; background: #fffdf6eF; color: #566158; font-family: ui-sans-serif, system-ui, sans-serif; font-size: clamp(8px, 1.6vw, 11px); font-weight: 950; line-height: 1; text-shadow: none; }
+.review-quality-marker.brilliant { color: #315be8; }
+.review-quality-marker.great, .review-quality-marker.good { color: #4c7a32; }
+.review-quality-marker.inaccuracy, .review-quality-marker.mistake { color: #896b10; }
+.review-quality-marker.blunder { color: #a13727; }
 .history-empty { padding: 20px; border: 1px dashed #aab4a6; border-radius: 5px; color: var(--muted); font-size: 12px; text-align: center; }
 .history-error { color: #7e291b; font-size: 12px; }
 
