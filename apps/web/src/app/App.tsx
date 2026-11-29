@@ -1071,7 +1071,7 @@ export default function App() {
           </>}
         </section>
       ) : showHistory ? (
-        <GameHistory games={historyGames} loading={historyLoading} error={historyError} onClose={() => setShowHistory(false)} />
+        <GameHistory games={historyGames} loading={historyLoading} error={historyError} accountId={account?.id ?? ''} onClose={() => setShowHistory(false)} />
       ) : game ? (
         <section className="game-layout">
           <div className="game-panel">
